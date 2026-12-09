@@ -36,6 +36,6 @@ final class Text {
     static void actionBar(Player p,String text) { p.sendActionBar(mm(text)); }
     private static Duration ticks(int t) { return Duration.ofMillis(t*50L); }
     static String clock(long seconds) { return String.format("%02d:%02d",Math.max(0,seconds)/60,Math.max(0,seconds)%60); }
-    static String side(int side) { return side==0?"<red>Rouge</red>":"<blue>Bleu</blue>"; }
-    static String sideColor(int side) { return side==0?"red":"blue"; }
+    static String side(int side) { return side==0?"<gold>Orange</gold>":side==1?"<light_purple>Rose</light_purple>":"<gray>Neutre</gray>"; }
+    static String sideColor(int side) { return side==0?"gold":side==1?"light_purple":"gray"; }
 }

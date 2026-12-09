@@ -7,13 +7,62 @@
   "max_instances": 4,
   "memory_mb": 1024,
   "startup_timeout": 180,
-  "match_timeout": 2400,
+  "match_timeout": 11400,
   "java": "java",
   "diagnostic": false,
   "eula": false,
   "pvp": {
-    "1v1": {"attack_speed": 1024, "hurt_ticks": 20, "knockback_horizontal": 0.38, "knockback_vertical": 0.34, "tnt_horizontal": 1.5, "tnt_vertical": 0.85, "knockback_sprint_horizontal": 0.5, "knockback_sprint_vertical": 0.1},
-    "2v2": {"attack_speed": 1024, "hurt_ticks": 20, "knockback_horizontal": 0.38, "knockback_vertical": 0.34, "tnt_horizontal": 1.5, "tnt_vertical": 0.85, "knockback_sprint_horizontal": 0.5, "knockback_sprint_vertical": 0.1},
-    "5v5": {"attack_speed": 1024, "hurt_ticks": 20, "knockback_horizontal": 0.38, "knockback_vertical": 0.34, "tnt_horizontal": 1.5, "tnt_vertical": 0.85, "knockback_sprint_horizontal": 0.5, "knockback_sprint_vertical": 0.1}
+    "1v1": {
+      "attack_speed": 1024,
+      "hurt_ticks": 20,
+      "knockback_horizontal": 0.3,
+      "knockback_vertical": 0.28,
+      "tnt_horizontal": 1.5,
+      "tnt_vertical": 0.85,
+      "knockback_sprint_horizontal": 0.08,
+      "knockback_sprint_vertical": 0.02,
+      "knockback_enchantment_horizontal": 0.08,
+      "knockback_max_horizontal": 0.48,
+      "knockback_max_vertical": 0.32
+    },
+    "2v2": {
+      "attack_speed": 1024,
+      "hurt_ticks": 20,
+      "knockback_horizontal": 0.3,
+      "knockback_vertical": 0.28,
+      "tnt_horizontal": 1.5,
+      "tnt_vertical": 0.85,
+      "knockback_sprint_horizontal": 0.08,
+      "knockback_sprint_vertical": 0.02,
+      "knockback_enchantment_horizontal": 0.08,
+      "knockback_max_horizontal": 0.48,
+      "knockback_max_vertical": 0.32
+    },
+    "3v3": {
+      "attack_speed": 1024,
+      "hurt_ticks": 20,
+      "knockback_horizontal": 0.3,
+      "knockback_vertical": 0.28,
+      "tnt_horizontal": 1.5,
+      "tnt_vertical": 0.85,
+      "knockback_sprint_horizontal": 0.08,
+      "knockback_sprint_vertical": 0.02,
+      "knockback_enchantment_horizontal": 0.08,
+      "knockback_max_horizontal": 0.48,
+      "knockback_max_vertical": 0.32
+    },
+    "4v4": {
+      "attack_speed": 1024,
+      "hurt_ticks": 20,
+      "knockback_horizontal": 0.3,
+      "knockback_vertical": 0.28,
+      "tnt_horizontal": 1.5,
+      "tnt_vertical": 0.85,
+      "knockback_sprint_horizontal": 0.08,
+      "knockback_sprint_vertical": 0.02,
+      "knockback_enchantment_horizontal": 0.08,
+      "knockback_max_horizontal": 0.48,
+      "knockback_max_vertical": 0.32
+    }
   }
 }

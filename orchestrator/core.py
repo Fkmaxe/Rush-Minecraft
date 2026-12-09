@@ -17,9 +17,9 @@ from pathlib import Path
 
 from . import maps as mapdata
 
-MODES = {"1v1": 1, "2v2": 2, "5v5": 5}
+MODES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4}
 ROLES = ('player', 'moderator', 'admin')
-TEAM_MAX = 5
+TEAM_MAX = max(MODES.values())
 EDITOR_IDLE_SECONDS = 600
 ABORT_REASONS = {
     'roster_join_timeout': 'un joueur ne s’est pas connecté à temps',
@@ -39,7 +39,7 @@ def button(label, command, color, hover):
 
 
 def side_name(side):
-    return '<red>Rouge</red>' if side == 0 else '<blue>Bleu</blue>'
+    return '<gold>Orange</gold>' if side == 0 else '<light_purple>Rose</light_purple>'
 
 
 class Core:
@@ -196,7 +196,7 @@ class Core:
             if action == 'queue':
                 mode = args[0] if args else ''
                 if mode not in MODES:
-                    raise RuleError("Mode : 1v1, 2v2 ou 5v5")
+                    raise RuleError("Mode : " + ", ".join(MODES))
                 owner, members = self.party(p)
                 if owner != p:
                     raise RuleError("Seul le chef peut inscrire l’équipe")
@@ -239,7 +239,7 @@ class Core:
             if action == 'leaderboard':
                 mode = args[0] if args else 'global'
                 if mode not in (*MODES, 'global'):
-                    raise RuleError("Classement : global, 1v1, 2v2, 5v5")
+                    raise RuleError("Classement : global, " + ", ".join(MODES))
                 rows = self.db.execute("SELECT p.name,s.* FROM stats s JOIN players p ON p.id=s.player WHERE mode=? ORDER BY rating DESC,wins DESC,player LIMIT 10", (mode,)).fetchall()
                 medals = ['<gold>①</gold>', '<gray>②</gray>', '<#cd7f32>③</#cd7f32>']
                 return {'message': f'<gold><bold>Classement {mode}</bold></gold>',
@@ -305,7 +305,7 @@ class Core:
             lines = [f"{'<gold>♛</gold>' if uid == owner else '<gray>•</gray>'} <white>{self.name(uid)}</white> "
                      f"{'<green>en ligne</green>' if uid in self.online else '<dark_gray>hors ligne</dark_gray>'}" for uid in members] if has_team else []
             lines += [f"<gold>✉</gold> <yellow>{n}</yellow> <gray>t’invite.</gray> " + self.invite_buttons('team', n) for n in invites]
-            return {'message': ('<gold>Équipe de</gold> <yellow>'+self.name(owner)+'</yellow> <gray>('+str(len(members))+'/5)</gray>') if has_team
+            return {'message': ('<gold>Équipe de</gold> <yellow>'+self.name(owner)+'</yellow> <gray>('+str(len(members))+'/'+str(TEAM_MAX)+')</gray>') if has_team
                     else '<gray>Tu n’es dans aucune équipe.</gray> <dark_gray>/team invite \\<pseudo></dark_gray>',
                     'lines': lines,
                     'members': [{'name': self.name(uid), 'owner': uid == owner, 'online': uid in self.online} for uid in members] if has_team else [],
@@ -345,7 +345,7 @@ class Core:
             with self.db:
                 self.db.execute("INSERT INTO teams VALUES(?,?)", (target, p))
                 self.db.execute("DELETE FROM invites WHERE target=?", (p,))
-            self.notify_all(other, f"<green>+</green> <yellow>{self.name(p)}</yellow> <gray>a rejoint l’équipe ({len(other)+1}/5).</gray>")
+            self.notify_all(other, f"<green>+</green> <yellow>{self.name(p)}</yellow> <gray>a rejoint l’équipe ({len(other)+1}/{TEAM_MAX}).</gray>")
             return self.message(f"<green>Tu as rejoint l’équipe de</green> <yellow>{self.name(target)}</yellow><green>.</green>")
         if sub == 'leave':
             if not has_team:

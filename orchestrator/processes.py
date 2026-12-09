@@ -120,7 +120,8 @@ misc:
                        diagnostic=self.settings['diagnostic'],
                        match=match if match and not match.get('editor') else None,
                        editor={'map': match['editor'], 'owner': match['owner'], 'position': match.get('position')} if match and match.get('editor') else None,
-                       pvp=self.settings['pvp'][match['mode'] if match and 'mode' in match else '1v1'])
+                       pvp=self.settings['pvp'][match['mode'] if match and 'mode' in match else '1v1'],
+                       gameplay=self.settings.get('gameplay', {}), shop=self.settings.get('shop'))
         cfg = folder / 'plugins' / 'Rush' / 'instance.json'
         cfg.write_text(json.dumps(payload, indent=2))
         cfg.chmod(0o600)
@@ -140,7 +141,7 @@ misc:
         (folder / 'forwarding.secret').chmod(0o600)
         (folder / 'velocity.toml').write_text(f'''config-version = "2.7"
 bind = "{'127.0.0.1' if self.settings.get('test_offline') else '0.0.0.0'}:{self.settings['proxy_port']}"
-motd = "Rush Training | 1v1 - 2v2 - 5v5{' | HORS LIGNE - non classé' if self.settings.get('offline_mode') else ''}"
+motd = "Rush MDT | 1v1 - 2v2 - 3v3 - 4v4{' | HORS LIGNE - non classé' if self.settings.get('offline_mode') else ''}"
 show-max-players = 100
 online-mode = {self.online_mode}
 force-key-authentication = false

@@ -119,9 +119,9 @@ class MapTest(Base):
 
     def test_matches_use_enabled_maps_for_their_mode(self):
         self.admin(); self.cmd(0, 'map', 'create', 'duel'); self.cmd(0, 'map', 'modes', 'duel', '1v1')
-        self.cmd(0, 'map', 'enable', 'duel'); self.cmd(0, 'map', 'disable', 'classic')
+        self.cmd(0, 'map', 'enable', 'duel'); self.cmd(0, 'map', 'disable', 'mdt')
         self.assertEqual('duel', self.maps.choose('1v1')[0]['name'])
-        self.assertEqual('classic', self.maps.choose('5v5')[0]['name'])  # Built-in fallback.
+        self.assertEqual('classic', self.maps.choose('4v4')[0]['name'])  # Built-in fallback.
 
     def write_world(self, eid):
         world = self.deployer.folder(eid) / 'world'

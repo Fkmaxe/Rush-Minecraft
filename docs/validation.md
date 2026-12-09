@@ -1,4 +1,63 @@
-# Validation — 13 novembre 2026
+# Validation — corrections du 8 décembre 2026
+
+La référence actuelle est [rush-rules.md](rush-rules.md). Les comptes rendus plus anciens ci-dessous décrivent les profils testés à leur date, dont certaines règles ont depuis été remplacées.
+
+## Corrections du 8 décembre 2026
+
+- Lits intermédiaires détruits définitivement pour la manche, sans capture ni point de réapparition. La survie dépend exclusivement des lits des îles de départ.
+- Fenêtres de commerce Minecraft natives pour les quatre métiers et leurs 16 recettes. Les ingrédients sont consommés en récupérant le résultat ; fermer la fenêtre rend les ingrédients non utilisés.
+- Objets au sol protégés des explosions et toujours ramassables ; expiration normale conservée.
+- Historique : la destruction d’un lit neutre ne l’attribue plus à l’équipe rose.
+
+Compilation réussie avec `bash scripts/build.sh -o` et **69 tests unitaires réussis**. Le banc de test 1.9.4 tient compte du remplissage des ingrédients par le serveur moderne lors de la sélection d’une recette et de l’absence de confirmation de transaction des fenêtres de commerce traduites par ViaVersion. Les inventaires et les événements serveur sont vérifiés après les échanges.
+
+`python3 scripts/smoke_network.py` : **PASS complet**, avec deux clients 1.9.4. Preuves locales : `.cache/network-wrqslf0i` ; rapport : `runtime/smoke-report.json`.
+
+Les 16 recettes ont été échangées réellement, dont le paiement à deux monnaies. La sélection seule ne consomme rien, une ressource manquante bloque le résultat, la fermeture restitue les ingrédients et un inventaire plein bloque le retrait sans consommation. Une pelle au sol exposée à une TNT est ensuite ramassée. Un lit intermédiaire détruit reste absent, ne peut donner deux bonus et ne devient jamais un spawn. Un joueur ayant détruit un lit intermédiaire est éliminé après la perte de ses deux lits de départ, même si d’autres lits neutres restent intacts. Le reset de manche restaure les lits. Le parcours valide aussi classement, historique, partie privée, éditeur, modération et démarrage des modes 1v1/2v2/3v3/4v4.
+
+`python3 scripts/smoke_network.py --rewards-only` : **PASS** après les corrections de lits. Aucun bonus aux deux premiers lits ; 8 TNT réellement ramassées au troisième, puis 8 au quatrième, réparties 4 + 4 aux bases. Vie plafonnée à 14 cœurs. Preuves : `.cache/network-vj6vvs60` ; rapport : `runtime/rewards-report.json`.
+
+### Déploiement VM — 9 décembre 2026
+
+Corrections installées dans `/opt/rush` sur `192.168.1.112`, après vérification de zéro joueur connecté et zéro partie active. Sauvegarde : `/root/rush-corrections-backup-20261209-114640.tgz`. Le plugin, le traitement de l’historique et la documentation ont été remplacés ; réglages et données persistantes conservés.
+
+Service `rush` actif, lobby et proxy prêts. `rush deploy-test --mode 4v4` : **PASS**, instance `rush-1ca2574cc59a`. Le journal de la nouvelle partie confirme les 8 TNT configurées. SHA-256 du plugin installé, identique au binaire testé : `1c0b71acf4dfd84b3ccc5c6eabe0fb02233a33656a2ed45149b35d9d0b2b8fa0`.
+
+Les échanges, lits et explosions ont été exercés avec les clients 1.9.4 sur le réseau isolé ; la VM a été vérifiée par son état de service et le démarrage effectif d’une nouvelle partie.
+
+## Archives — règles du 7 décembre 2026
+
+## Vérifications des nouvelles règles
+
+`python3 scripts/smoke_network.py` : **PASS complet**, y compris historique, partie privée, éditeur avec sauvegarde/reprise, modération et `deploy-test` 1v1/2v2/3v3/4v4. Dossier de preuve local : `.cache/network-p2kiu51a`, rapport : `runtime/smoke-report.json`.
+
+- **Compilation des deux plugins réussie** avec `bash scripts/build.sh -o`.
+- **68 tests automatisés réussis** avec `python3 -m unittest discover -s tests -v`. Les tests HTTP utilisent un serveur local ; ils ont été exécutés hors du bac à sable réseau. Les 12 tests gameplay/maps ont aussi été revérifiés après le placement final des PNJ.
+- Tests de limites : cœurs 20 → 24 → 28 → 28 points de vie ; diamants aux secondes 180, 480, 780 ; format TNT `1.45s`, indépendant de la locale ; conservation des champs du pont et de l’équipe des générateurs dans l’éditeur ; migration MDT idempotente et préservation des cartes personnalisées.
+- Parcours Rush avec **deux clients 1.9.4**, réseau isolé : 20 blocs, pioche Efficacité III, cuir orange/rose sans plastron, Chute amortie III puis II, 16 offres achetées, doubles monnaies et inventaire plein, quatre spécialistes et menu central, drops des armes/plastrons, ramassage automatique, respawn à 5 s, étiquette TNT reçue et supprimée après explosion, absence de feu au briquet, Y=71 autorisé et Y=72 refusé, mort dans le vide avec vie augmentée, plafond de cœurs, ressources 1/15/60 s et premier diamant à 180 s exclusivement aux bases, reset entre manches et victoire 2–0 avec un seul résultat Elo.
+
+Le premier essai a identifié le renommage du Smooth Sandstone 1.9.4 en `CUT_SANDSTONE` sur les versions modernes. Le second a identifié que le filtre anti-mobs annulait la création des supports d’étiquette TNT ; les ArmorStand sont désormais autorisés et le parcours vérifie la réception de leur nom côté client.
+
+Limites : les clients automatisés valident les données et interactions, pas une capture du rendu visuel ni le ressenti des déplacements. La cadence diamant complète jusqu’à 13 minutes est vérifiée par le test déterministe ; le parcours réel vérifie le premier spawn à 3 minutes. La durabilité historique de la pioche et les marqueurs « ! » restent à confirmer. Lors de ce parcours initial, les récompenses de lits étaient encore désactivées ; leur activation ultérieure est décrite ci-dessous.
+
+
+## Activation des récompenses — 8 TNT
+
+À la demande du propriétaire, `extra_bed_rewards` contient désormais `{"TNT": 8}`. Il s’agit du total pour l’équipe, réparti entre les spawners de bronze des bases (4 + 4 sur MDT), avec repli sur le spawn initial si une carte n’a aucun spawner de bronze associé à l’équipe.
+
+Compilation réussie et **12 tests gameplay/maps réussis**, dont la conservation du total avec 1, 2, 3 ou 10 spawners. `python3 scripts/smoke_network.py --rewards-only` : **PASS** avec deux clients 1.9.4. Aucun bonus aux deux premiers lits ; collecte réelle de 4 TNT à chaque base après le troisième, puis à nouveau après le quatrième ; total de 8 puis 16 TNT ramassées et vie plafonnée à 14 cœurs. Rapport : `runtime/rewards-report.json` ; preuves : `.cache/network-wekrgl4n`.
+
+## Déploiement VM — 7 décembre 2026
+
+Mise à jour installée dans `/opt/rush` sur `192.168.1.112`, après vérification de l’absence de joueurs et de parties actives. Sauvegarde avant remplacement : `/root/rush-backup-20261207-153254.tgz` (lecture root uniquement ; code, configuration et données persistantes, hors instances générées et caches). Les fichiers remplacés restent aussi dans `/root/rush-update-skY79vag/previous`.
+
+Service `rush` actif, lobby et proxy prêts, connexion Minecraft vérifiée depuis la machine de développement sur le port 25565. Tests réels de déploiement **PASS** pour 1v1, 2v2, 3v3 et 4v4. Les journaux de chacune des quatre instances confirment 8 lits présents, **41 PNJ**, **16 offres**, le kit de 20 blocs et le plafond de 4 cœurs supplémentaires. La définition MDT existante correspondait exactement à l’ancien modèle : la migration des PNJ, générateurs et limites a été appliquée sans remplacer le monde ni les données des joueurs. Aucune surcharge locale de gameplay ou de catalogue n’était présente.
+
+Les essais de partie avec les deux clients 1.9.4 ont été effectués sur le réseau local isolé ; sur la VM, les contrôles portent sur le service, la connexion et le démarrage effectif des quatre modes avec les nouvelles règles.
+
+---
+
+## Archives — 24 novembre 2026
 
 ## Environnement
 
@@ -6,7 +65,7 @@ macOS ARM64, OpenJDK 25.0.1, Python 3.13.9. Backend Paper 1.21.11 build 132, Vel
 
 ## Tests automatisés
 
-`python3 -m unittest discover -s tests -v` : **21 tests réussis** (dont l’annulation idempotente d’une partie déjà réglée et le nettoyage des dossiers de partie sans toucher aux dossiers partagés du lobby).
+`python3 -m unittest discover -s tests -v` : **61 tests réussis** (dont l’annulation idempotente d’une partie déjà réglée et le nettoyage des dossiers de partie sans toucher aux dossiers partagés du lobby).
 
 - Matchmaking des trois modes, groupes conservés, remplissage exact, refus des doubles inscriptions et des groupes trop grands.
 - Retrait des joueurs hors ligne, saturation de capacité, requêtes concurrentes, échec d’un processus, conservation de la file et reprise après échec du lancement.
@@ -17,7 +76,7 @@ macOS ARM64, OpenJDK 25.0.1, Python 3.13.9. Backend Paper 1.21.11 build 132, Vel
 
 `bash scripts/build.sh` : **compilation des deux plugins réussie**. La compilation ne constitue pas à elle seule un test de jeu ; elle est complétée par les tests ci-dessous.
 
-## Déploiements réels par commande
+## Déploiements réels par commande (validation initiale du 13 novembre)
 
 Commandes exécutées contre le réseau lancé avec `--diagnostic` :
 
@@ -65,8 +124,16 @@ Le test de bout en bout vérifie avec les clients 1.9.4 : disparition du TAB en 
 - Les positions et certains objets des bots sont préparés par commandes console. Leur simulation de déplacement est désactivée pour éviter les positions NaN émises par Mineflayer avec cette configuration ancienne. Le PvP serveur est réellement exécuté, mais le ressenti et les trajectoires doivent être vérifiés par des humains avec le client 1.9.4.
 - Les modes 2v2 et 5v5 ont été testés dans le domaine et déployés réellement. Aucune partie complète avec quatre ou dix clients simultanés ni aucun test de charge prolongé n’a été réalisé.
 - La carte est générée pour l’entraînement. Les maps Funcraft originales et un cahier de règles détaillé n’ont pas été fournis. Le rendu et les règles ne doivent pas être présentés comme une reproduction exacte de Funcraft.
-- Le bonus de knockback en sprint n’est pas couvert par les bots, dont la physique est désactivée : le vérifier en jeu avec `--diagnostic` (champ `sprint` de `pvp_hit`).
+- Les impulsions de sprint et de Recul sont contrôlées côté serveur par les bots ; le ressenti et la distance effectivement parcourue restent à vérifier humainement.
 - Les valeurs de knockback, la vitesse d’attaque, les ticks d’invulnérabilité et la propulsion TNT sont des réglages initiaux. Comparer les sensations avec des joueurs connaissant Funcraft avant le tournoi.
-- La disponibilité multi-machine, le redémarrage à chaud des parties après un crash brutal du superviseur, l’anti-cheat, le matchmaking par Elo et la rotation/importation de maps ne sont pas implémentés.
+- La disponibilité multi-machine, le redémarrage à chaud des parties après un crash brutal du superviseur, l’anti-cheat et le matchmaking par Elo ne sont pas implémentés.
 
 Le socle d’entraînement et ses validations automatisées sont livrés. La fidélité au Rush Funcraft et la capacité de production doivent encore être validées sur le terrain.
+
+## Rush MDT — 25 novembre 2026
+
+`python3 scripts/smoke_network.py` (2 clients 1.9.4, map `mdt`) : **PASS**. Vérifié en jeu : kit coloré, pose sur lit sans sneak, cadence et armure 1.8, réapparition à 5 s sur une base, 18 offres achetables (obsidienne, arc et flèches masqués par les règles par défaut), armures par emplacement, paiements atomiques, équipement conservé à la mort, ramassage d'armure, knockback de sprint 0,38, une perle par vie, 2 TNT allumées maximum par équipe (la 3e refusée), TNT alliée sans effet sur son lit, capture d'un flanc (+2 cœurs, réapparition sur l'île capturée), cadences par île (0,5/4 s, 2,5/15 s, 1,5/8 s), expiration des objets à 60 s, destruction des deux bases adverses, élimination, reset complet entre manches, BO3 gagné 2-0 avec un seul résultat classé, historique, partie privée, éditeur, modération, `deploy-test` 1v1/2v2/3v3/4v4. `python3 -m unittest discover -s tests` : 64 tests réussis.
+
+Déployé sur la VM de test (sauvegarde préalable dans `/root/rush-backup-*.tgz`) : service actif, map `mdt` installée et seule active, `deploy-test --mode 4v4` PASS avec 8 lits trouvés, 9 marchands et 21 offres.
+
+Limites : capture et destruction testées avec des TNT posées par commande puis allumées par un client ; aucune partie MDT complète à 8 joueurs humains. Les prix de la boutique sont une proposition à valider en jeu. Les règles se règlent dans `config/gameplay.json`, pas encore depuis un salon privé.

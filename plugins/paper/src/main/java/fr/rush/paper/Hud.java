@@ -56,7 +56,7 @@ final class Hud {
         String rank=pr==null||pr.get("rank").isJsonNull()?"—":"#"+pr.get("rank").getAsInt();
         p.playerListName(Text.mm(rolePrefix(role)+"<white>"+p.getName()+"</white> <dark_gray>•</dark_gray> <gold>"+rating+"</gold>"));
         p.sendPlayerListHeaderAndFooter(
-            Text.mm("\n<gold><bold>RUSH TRAINING</bold></gold>\n<gray>1v1 • 2v2 • 5v5</gray>\n"),
+            Text.mm("\n<gold><bold>RUSH MDT</bold></gold>\n<gray>1v1 • 2v2 • 3v3 • 4v4</gray>\n"),
             Text.mm("\n<gray>En ligne :</gray> <green>"+online+"</green> <dark_gray>|</dark_gray> <gray>Parties :</gray> <yellow>"+matches
                 +"</yellow> <dark_gray>|</dark_gray> <gray>En file :</gray> <yellow>"+queued+"</yellow>\n<gray>Ton Elo :</gray> <gold>"+rating+"</gold> <dark_gray>("+rank+")</dark_gray>"
                 +(offline?"\n<red><bold>MODE HORS LIGNE</bold> — parties non classées</red>":"")+"\n"));

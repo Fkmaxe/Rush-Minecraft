@@ -95,7 +95,7 @@ fi
 install -d -m 755 "$DIR" "$DIR/artifacts"
 if [ "$SRC" != "$DIR" ]; then
   rm -rf "$DIR/orchestrator" "$DIR/scripts" "$DIR/config" "$DIR/docs" "$DIR/deploy" "$DIR/plugins"
-  cp -R "$SRC/orchestrator" "$SRC/scripts" "$SRC/config" "$SRC/docs" "$DIR/"
+  cp -R "$SRC/orchestrator" "$SRC/scripts" "$SRC/config" "$SRC/docs" "$SRC/maps" "$DIR/"
   cp "$SRC/README.md" "$DIR/"
   if [ "$BUILD" = 1 ]; then
     cp -R "$SRC/deploy" "$SRC/plugins" "$DIR/" && cp "$SRC/pom.xml" "$DIR/"
@@ -195,7 +195,7 @@ sys.exit(not any(s["name"] == "lobby" for s in request("/health")["servers"]))' 
     cat <<EOF
   rush status                     état du réseau
   rush role <pseudo> admin        après la première connexion du joueur
-  rush deploy-test --mode 5v5     test de déploiement d'une partie
+  rush deploy-test --mode 4v4     test de déploiement d'une partie
   rush logs | stop | start | restart
   Logs PvP : $DIR/runtime/servers/rush-*/plugins/Rush/events-*.jsonl
 EOF

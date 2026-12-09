@@ -2,4 +2,7 @@
   <parent><groupId>fr.rush</groupId><artifactId>rush-network</artifactId><version>1.0.0</version><relativePath>../../pom.xml</relativePath></parent>
   <artifactId>rush-paper</artifactId>
   <dependencies><dependency><groupId>io.papermc.paper</groupId><artifactId>paper-api</artifactId><version>1.21.11-R0.1-SNAPSHOT</version><scope>provided</scope></dependency></dependencies>
+  <build><resources><resource><directory>src/main/resources</directory></resource>
+    <resource><directory>../../config</directory><includes><include>shop.json</include><include>gameplay.json</include></includes></resource>
+  </resources></build>
 </project>

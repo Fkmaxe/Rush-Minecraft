@@ -1,0 +1,131 @@
+# Règles Rush
+
+Référence fournie par le propriétaire le **7 décembre 2026**, corrigée le **8 décembre 2026** (lits, commerces et résistance du stuff aux explosions), appliquée au profil du projet. Les valeurs provisoires sont indiquées ci-dessous. Cette liste remplace les anciens catalogues d’entraînement ; elle ne prétend pas confirmer les détails historiques encore inconnus.
+
+Le « Smooth Sandstone » du client 1.9.4 est le matériau moderne `CUT_SANDSTONE` (grès taillé), renommé lors de la 1.13 : [historique du bloc](https://minecraft.wiki/w/Cut_Sandstone). Le kit, le shop et son icône utilisent ce matériau pour préserver le bloc d’origine.
+
+## Départ, mort et construction
+
+- À chaque apparition : **20 smooth sandstone (grès lisses)**, une **pioche en fer Efficacité III**, un casque, un pantalon et des bottes en cuir à la couleur de l’équipe. Aucun plastron ni épée gratuits.
+- Bottes : **Chute amortie III au premier spawn**, puis **Chute amortie II** aux réapparitions. Dans le best-of existant, le premier spawn est réinitialisé à chaque manche.
+- Pioche de départ : **250 utilisations provisoires**, soit la durabilité normale du fer. La valeur historique reste à confirmer ; réglage `starter_pickaxe_uses`.
+- Mort instantanée dès le passage sous la hauteur du vide, même avec des cœurs supplémentaires.
+- Tout l’équipement tombe à la mort, y compris armes, pioches et plastron, sauf les trois pièces de cuir gratuites. Rien d’acheté n’est automatiquement rendu au respawn. Les objets au sol **résistent aux explosions**, y compris le stuff tombé à la mort et les ressources des spawners. Ils restent ramassables ; leur expiration normale à 60 secondes et leur perte dans le vide restent actives.
+- Réapparition après **5 secondes**, si l’équipe possède encore au moins un **lit actif sur ses îles de départ**. Les lits intermédiaires ne permettent jamais de réapparaître.
+- Équipes : **orange** et **rose** (cuir, lits, noms, TAB, scoreboard, menus et notifications).
+- Hauteur de construction : **Y du bloc du pont de base + 8**, inclus. La carte MDT utilise `bridge_y: 63`, donc Y=71 maximum. L’éditeur permet `/map pont <y>` ; sans argument, il prend le bloc sous les pieds. Une ancienne carte sans `bridge_y` conserve sa limite explicite.
+
+## TNT, feu et lits
+
+Une TNT allumée porte une étiquette qui la suit, affichant le temps restant avec deux décimales, par exemple **`1.45s`**. Ce sont des centièmes de seconde ; la précision effective suit les ticks Minecraft (0,05 s). Le compte à rebours suit la mèche réelle, y compris pour une TNT amorcée par une autre explosion. L’étiquette disparaît avec la TNT.
+
+Le feu est désactivé : le briquet sert à allumer les TNT, sans poser de feu. La combustion et les dégâts de feu/lave sont désactivés.
+
+**Un lit détruit reste détruit jusqu’à la fin de la manche**, qu’il soit de départ ou intermédiaire. Il ne change jamais de propriétaire. Seuls les lits de départ de l’équipe comptent pour sa survie : une fois tous perdus, ses joueurs encore vivants continuent, mais leur prochaine mort les élimine. Le respawn choisit une base de départ dont le lit est encore actif, en priorité la plus proche du spawn initial.
+
+Chaque lit détruit donne **2 cœurs permanents supplémentaires à l’équipe**, jusqu’à **4 cœurs supplémentaires maximum** : 10 → 12 → 14 cœurs. Ils persistent à travers les morts, puis sont remis à zéro à la manche suivante. Les réglages utilisent les points de vie : `heart_bonus: 4`, `heart_bonus_cap: 8`.
+
+À partir du troisième lit détruit par l’équipe, chaque nouveau lit intermédiaire détruit offre **8 TNT au total à l’équipe**, en plus du plafond de cœurs déjà atteint. Réglage actif : `extra_bed_rewards: {"TNT": 8}`. Les TNT sont réparties entre ses générateurs de bronze de base : **4 TNT sur chacune des deux bases** de la carte MDT. Si une carte ne définit aucun générateur de bronze appartenant à l’équipe, les 8 TNT apparaissent à son spawn initial.
+
+Le message affiché est :
+
+> BOOM ! Lit intermédiaire détruit par XXXX ! Objets supplémentaires au spawn de l’équipe
+
+La récompense se déclenche à chaque lit intermédiaire éligible, sans ajouter de cœurs au-delà des 4 cœurs supplémentaires. Le compteur repart de zéro à chaque manche.
+
+## PNJ et boutiques
+
+Tous les PNJ centraux de l’île ouvrent le même premier inventaire au clic droit : choix entre les quatre marchands. Les quatre PNJ latéraux ouvrent directement leur **fenêtre de commerce Minecraft**. Après le menu de choix des PNJ centraux, chaque catégorie ouvre cette même fenêtre de commerce.
+
+Le joueur choisit une recette, dépose les ressources dans les une ou deux cases d’entrée, puis récupère l’objet dans la case de résultat. Ouvrir la fenêtre ou sélectionner une recette ne retire aucune monnaie. Les ingrédients sont consommés uniquement lors de la récupération du résultat ; fermer le commerce restitue les ingrédients inutilisés. Les prix sont fixes et les recettes ne s’épuisent pas.
+
+| Emplacement, depuis le spawn en regardant vers le lit / le centre | Marchand |
+|---|---|
+| Droite, loin | L’Armurier |
+| Droite, proche | Le Bâtisseur |
+| Gauche, proche | Le Terroriste |
+| Gauche, loin | Le Tavernier |
+
+La carte MDT fournit ces quatre spécialistes sur chacune des huit îles avec lit, en plus de leur marchand central. Le mid conserve son marchand commun. Les PNJ de base sont accessibles à leur équipe ; ceux des îles intermédiaires et du mid à tous, comme auparavant.
+
+**Bronze = brique ; argent / fer = lingot de fer ; or = lingot d’or ; diamant = diamant.** Les prix « + » exigent les deux monnaies ; les prix « ou » sont deux achats distincts.
+
+### Le Bâtisseur — icône grès lisse
+
+| Article | Caractéristiques | Prix |
+|---|---|---|
+| Grès lisse | 4 blocs | 1 bronze |
+| Pierre de l’End | 1 bloc | 4 bronze |
+| Pioche III | Fer, Efficacité III | 1 or |
+| Pioche II — signalée « ! » | Fer, Efficacité II | 3 fer |
+| Pioche I — signalée « ! » | Fer, Efficacité I | 1 fer |
+
+Les deux offres signalées « ! » sont incluses selon les valeurs fournies ; le sens de ce marqueur reste à confirmer.
+
+### Le Terroriste — icône épée en fer enchantée
+
+| Article | Caractéristiques | Prix |
+|---|---|---|
+| Épée III | Fer, Tranchant II, Recul I | 7 fer |
+| Épée II | Fer, Tranchant II | 3 fer |
+| Épée I | Fer, Tranchant I | 1 fer |
+| Épée IV | Diamant, Tranchant II, Recul I | 1 diamant + 5 fer |
+| TNT | 1 bloc | 1 diamant **ou** 3 fer |
+| Briquet | 14 utilisations | 1 or |
+
+### Le Tavernier — icône pomme dorée
+
+| Article | Quantité | Prix |
+|---|---|---|
+| Pomme dorée | 1 | 1 fer |
+
+### L’Armurier — icône plastron en fer
+
+L’icône est en fer, mais **les trois plastrons vendus sont en cuir**, teintés à la couleur de l’équipe.
+
+| Article | Caractéristiques | Prix |
+|---|---|---|
+| Armure I | Plastron en cuir | 2 bronze |
+| Armure II | Plastron en cuir, Protection I | 2 fer |
+| Armure III | Plastron en cuir, Protection II | 1 or |
+
+Le catalogue contient **16 offres**, dont les deux prix de TNT. Un plastron obtenu par échange est remis comme objet : il peut être équipé normalement, conservé ou échangé à nouveau. Le ramassage d’un meilleur plastron au sol l’équipe automatiquement et range l’ancien dans l’inventaire. Le commerce natif contrôle les deux ingrédients et la place pour récupérer le résultat, sans achat instantané au clic sur une icône. Les outils, armes et plastrons achetés restent incassables selon le réglage antérieur du projet ; leur durabilité n’a pas été précisée dans la nouvelle liste. La pioche gratuite et le briquet ont, eux, une durabilité limitée.
+
+## Générateurs
+
+| Ressource | Cadence | Premier spawn / emplacement |
+|---|---|---|
+| Bronze | 1 seconde | Après 1 seconde |
+| Argent / fer | 15 secondes | Après 15 secondes |
+| Or | 1 minute | Après 1 minute |
+| Diamant | 5 minutes | Premier à 3 minutes, uniquement sur les îles des équipes |
+
+Interprétation retenue pour le diamant : **3:00, 8:00, 13:00…** depuis le début de la manche. Les compteurs repartent de zéro entre les manches. Les bases MDT disposent des quatre ressources ; les îles intermédiaires et le mid ont du fer et aucun diamant.
+
+Les générateurs diamant doivent avoir une équipe (`side: 0` orange ou `side: 1` rose) ; un diamant neutre (`side: -1` ou champ absent) ne produit rien. L’éditeur déduit l’équipe de la base la plus proche dans un rayon de 16 blocs, ou accepte `/map gen diamant orange|rose`. Les périodes de la carte MDT sont mises à jour ; les périodes explicitement configurées sur des cartes personnalisées restent prioritaires.
+
+## Réglages du projet conservés
+
+Les éléments suivants existaient déjà et ne sont pas redéfinis par la liste fournie :
+
+- MDT 1v1/2v2/3v3/4v4, carte à 9 îles et 8 lits, best-of 3 configurable.
+- TNT adverse nécessaire pour détruire un lit ; lit allié protégé. Les lits intermédiaires sont détruits définitivement pour la manche et n’ouvrent aucun point de réapparition. Seuls les lits de départ encore actifs permettent de réapparaître.
+- Deux TNT allumées simultanément par équipe, mèche vanilla de 4 secondes, propulsion TNT sans dégâts directs d’explosion. Dégâts de chute actifs.
+- Pas de dégâts alliés ni de faim, combat sans cooldown moderne ; coefficients PvP dans `config/settings.json`.
+- Drops supprimés après 60 secondes ; plafond de 64 ressources proches par matériau.
+- Mort subite à 50 minutes, fin à 60 minutes ; Elo attribué une seule fois par série.
+
+## Configuration et mise à jour
+
+- [`config/gameplay.json`](../config/gameplay.json) : kit, délais, cœurs, générateurs et récompenses de lits.
+- [`config/shop.json`](../config/shop.json) : catalogue et prix.
+- [`maps/mdt/map.json`](../maps/mdt/map.json) : PNJ, positions, appartenance et périodes des générateurs, hauteur du pont.
+- `runtime/settings.json` : les surcharges locales restent prioritaires.
+
+Recompiler puis redémarrer le réseau pour appliquer les changements aux nouvelles parties. Une partie en cours garde ses règles. L’ancienne définition MDT livrée est migrée uniquement si elle correspond exactement à `maps/mdt/previous-map.json`, hors activation et modes : le monde et les choix de rotation sont conservés. Une carte personnalisée n’est jamais remplacée. Les identifiants historiques de lits contenant `rouge` ou `bleu` restent stables ; ils ne déterminent plus la couleur affichée. Les anciennes commandes d’éditeur `rouge` / `bleu` restent des alias.
+
+## Points à confirmer
+
+1. Durabilité exacte de la pioche de départ (250 utilisations provisoires).
+2. Sens des « ! » devant les pioches I et II (offres présentes pour l’instant).
+3. Confirmer l’interprétation du diamant (premier à 3:00, puis toutes les 5 minutes) et du premier spawn Chute amortie III à chaque manche.

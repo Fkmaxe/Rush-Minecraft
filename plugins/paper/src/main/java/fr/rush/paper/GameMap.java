@@ -4,24 +4,29 @@ import com.google.gson.*;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.block.data.type.Bed;
 import java.util.*;
 
 /** Map definition shared by games and the editor (mirror of orchestrator/maps.py). */
 final class GameMap {
     static final List<String> SHOPS=List.of("blocs","armes","armures","equipement");
-    static final List<String> GENERATORS=List.of("bronze","fer","or");
+    static final List<String> GENERATORS=List.of("bronze","fer","or","diamant");
+    static final List<String> NPC_SHOPS=List.of("blocs","armes","armures","equipement","tout");
+    static final List<String> BED_TYPES=List.of("main","flank","rear");
     static final class Npc { double x,y,z,yaw; String shop; int side; }
-    static final class Gen { double x,y,z; String type; }
+    static final class Gen { double x,y,z,period; String type; int side=-1; }
+    /** One bed of the map: a team's main base or a neutral intermediate island (owner -1). */
+    static final class Bed { String id,type,facing; int owner,x,y,z; double[] spawn;
+        boolean main(){return type.equals("main");}
+        BlockFace face(){return BlockFace.valueOf(facing.toUpperCase(Locale.ROOT));}
+    }
 
     String name, layout;
     JsonArray modes; boolean enabled;
     final double[][] spawns=new double[2][];
-    final int[][] beds=new int[2][];
-    final String[] facings=new String[2];
+    final List<Bed> beds=new ArrayList<>();
     final List<Npc> npcs=new ArrayList<>();
     final List<Gen> generators=new ArrayList<>();
-    int minY, maxY, voidY;
+    int minY, maxY, voidY; Integer bridgeY;
     double borderX, borderZ, borderSize;
 
     static GameMap parse(JsonObject o) {
@@ -33,8 +38,13 @@ final class GameMap {
         for(int i=0;i<2;i++) {
             JsonElement s=o.getAsJsonArray("spawns").get(i);
             if(!s.isJsonNull()){JsonArray a=s.getAsJsonArray();m.spawns[i]=new double[]{a.get(0).getAsDouble(),a.get(1).getAsDouble(),a.get(2).getAsDouble(),a.get(3).getAsDouble(),a.get(4).getAsDouble()};}
-            JsonElement b=o.getAsJsonArray("beds").get(i);
-            if(!b.isJsonNull()){JsonArray a=b.getAsJsonArray();m.beds[i]=new int[]{a.get(0).getAsInt(),a.get(1).getAsInt(),a.get(2).getAsInt()};m.facings[i]=a.get(3).getAsString();}
+        }
+        for(JsonElement e:o.getAsJsonArray("beds")) {
+            JsonObject b=e.getAsJsonObject();Bed bed=new Bed();
+            bed.id=b.get("id").getAsString();bed.type=b.get("type").getAsString();bed.owner=b.get("owner").getAsInt();
+            bed.x=b.get("x").getAsInt();bed.y=b.get("y").getAsInt();bed.z=b.get("z").getAsInt();bed.facing=b.get("facing").getAsString();
+            JsonArray a=b.getAsJsonArray("spawn");bed.spawn=new double[5];for(int k=0;k<5;k++)bed.spawn[k]=a.get(k).getAsDouble();
+            m.beds.add(bed);
         }
         for(JsonElement e:o.getAsJsonArray("npcs")) {
             JsonObject n=e.getAsJsonObject();Npc npc=new Npc();
@@ -43,9 +53,13 @@ final class GameMap {
         }
         for(JsonElement e:o.getAsJsonArray("generators")) {
             JsonObject g=e.getAsJsonObject();Gen gen=new Gen();
-            gen.x=g.get("x").getAsDouble();gen.y=g.get("y").getAsDouble();gen.z=g.get("z").getAsDouble();gen.type=g.get("type").getAsString();m.generators.add(gen);
+            gen.x=g.get("x").getAsDouble();gen.y=g.get("y").getAsDouble();gen.z=g.get("z").getAsDouble();gen.type=g.get("type").getAsString();
+            gen.side=g.has("side")?g.get("side").getAsInt():-1;
+            gen.period=g.has("period")&&!g.get("period").isJsonNull()?g.get("period").getAsDouble():0;m.generators.add(gen);
         }
         JsonObject build=o.getAsJsonObject("build");m.minY=build.get("min_y").getAsInt();m.maxY=build.get("max_y").getAsInt();
+        m.bridgeY=build.has("bridge_y")?build.get("bridge_y").getAsInt():null;
+        if(m.bridgeY!=null)m.maxY=m.bridgeY+8;
         m.voidY=o.get("void_y").getAsInt();
         JsonObject border=o.getAsJsonObject("border");
         m.borderX=border.get("x").getAsDouble();m.borderZ=border.get("z").getAsDouble();m.borderSize=border.get("size").getAsDouble();
@@ -56,18 +70,21 @@ final class GameMap {
         JsonObject o=new JsonObject();
         o.addProperty("name",name);o.add("modes",modes);o.addProperty("enabled",enabled);
         JsonArray spawnArray=new JsonArray(),bedArray=new JsonArray();
-        for(int i=0;i<2;i++) {
+        for(int i=0;i<2;i++)
             if(spawns[i]==null)spawnArray.add(JsonNull.INSTANCE);else{JsonArray a=new JsonArray();for(double v:spawns[i])a.add(v);spawnArray.add(a);}
-            if(beds[i]==null)bedArray.add(JsonNull.INSTANCE);else{JsonArray a=new JsonArray();for(int v:beds[i])a.add(v);a.add(facings[i]);bedArray.add(a);}
+        for(Bed b:beds) {
+            JsonObject j=new JsonObject();j.addProperty("id",b.id);j.addProperty("type",b.type);j.addProperty("owner",b.owner);
+            j.addProperty("x",b.x);j.addProperty("y",b.y);j.addProperty("z",b.z);j.addProperty("facing",b.facing);
+            JsonArray a=new JsonArray();for(double v:b.spawn)a.add(v);j.add("spawn",a);bedArray.add(j);
         }
         o.add("spawns",spawnArray);o.add("beds",bedArray);
         JsonArray npcArray=new JsonArray();
         for(Npc n:npcs){JsonObject j=new JsonObject();j.addProperty("x",n.x);j.addProperty("y",n.y);j.addProperty("z",n.z);j.addProperty("yaw",n.yaw);j.addProperty("shop",n.shop);j.addProperty("side",n.side);npcArray.add(j);}
         o.add("npcs",npcArray);
         JsonArray genArray=new JsonArray();
-        for(Gen g:generators){JsonObject j=new JsonObject();j.addProperty("x",g.x);j.addProperty("y",g.y);j.addProperty("z",g.z);j.addProperty("type",g.type);genArray.add(j);}
+        for(Gen g:generators){JsonObject j=new JsonObject();j.addProperty("x",g.x);j.addProperty("y",g.y);j.addProperty("z",g.z);j.addProperty("type",g.type);j.addProperty("side",g.side);if(g.period>0)j.addProperty("period",g.period);genArray.add(j);}
         o.add("generators",genArray);
-        JsonObject build=new JsonObject();build.addProperty("min_y",minY);build.addProperty("max_y",maxY);o.add("build",build);
+        JsonObject build=new JsonObject();build.addProperty("min_y",minY);build.addProperty("max_y",maxY);if(bridgeY!=null)build.addProperty("bridge_y",bridgeY);o.add("build",build);
         o.addProperty("void_y",voidY);
         JsonObject border=new JsonObject();border.addProperty("x",borderX);border.addProperty("z",borderZ);border.addProperty("size",borderSize);o.add("border",border);
         return o;
@@ -77,21 +94,27 @@ final class GameMap {
         double[] s=spawns[side];
         return s==null?new Location(w,0.5,65,0.5):new Location(w,s[0],s[1],s[2],(float)s[3],(float)s[4]);
     }
-    Block bedFoot(World w,int side) { return beds[side]==null?null:w.getBlockAt(beds[side][0],beds[side][1],beds[side][2]); }
-    BlockFace facing(int side) { return BlockFace.valueOf(facings[side].toUpperCase(Locale.ROOT)); }
+    static Location location(World w,double[] s){return new Location(w,s[0],s[1],s[2],(float)s[3],(float)s[4]);}
+    Block foot(World w,Bed bed){return w.getBlockAt(bed.x,bed.y,bed.z);}
 
-    /** Team owning the bed this block belongs to, or -1. */
-    int bedSide(Block block) {
-        if(!(block.getBlockData() instanceof Bed bed))return -1;
-        Block foot=bed.getPart()==Bed.Part.FOOT?block:block.getRelative(bed.getFacing().getOppositeFace());
-        for(int side=0;side<2;side++)
-            if(beds[side]!=null&&foot.getX()==beds[side][0]&&foot.getY()==beds[side][1]&&foot.getZ()==beds[side][2])return side;
-        return -1;
+    /** Map bed whose foot or head is this block position (the block itself may already be gone). */
+    Bed bedAt(Block block) {
+        for(Bed bed:beds){Block foot=foot(block.getWorld(),bed);if(foot.equals(block)||foot.getRelative(bed.face()).equals(block))return bed;}
+        return null;
+    }
+    /** Map bed of a bed block currently in the world, found through its own foot. */
+    Bed bedOf(Block block) {
+        if(!(block.getBlockData() instanceof org.bukkit.block.data.type.Bed data))return null;
+        Block foot=data.getPart()==org.bukkit.block.data.type.Bed.Part.FOOT?block:block.getRelative(data.getFacing().getOppositeFace());
+        for(Bed bed:beds)if(foot.getX()==bed.x&&foot.getY()==bed.y&&foot.getZ()==bed.z)return bed;
+        return null;
+    }
+    static String bedLabel(Bed bed) {
+        return switch(bed.type){case "main"->"Base "+(bed.owner==0?"orange":"rose");case "flank"->"Flanc";default->"Arrière";}+" ("+bed.id+")";
     }
     static String shopLabel(String shop) {
-        return switch(shop){case "blocs"->"Blocs";case "armes"->"Armes";case "armures"->"Armures";default->"Équipement";};
+        return switch(shop){case "blocs"->"Le Bâtisseur";case "armes"->"Le Terroriste";case "armures"->"L’Armurier";case "tout"->"Marchand";default->"Le Tavernier";};
     }
-    static String generatorLabel(String type) { return switch(type){case "bronze"->"Bronze";case "fer"->"Fer";default->"Or";}; }
-    static Material generatorItem(String type) { return switch(type){case "bronze"->Material.BRICK;case "fer"->Material.IRON_INGOT;default->Material.GOLD_INGOT;}; }
-    static int generatorPeriod(String type) { return switch(type){case "bronze"->1;case "fer"->5;default->10;}; }
+    static String generatorLabel(String type) { return switch(type){case "bronze"->"Bronze";case "fer"->"Fer";case "diamant"->"Diamant";default->"Or";}; }
+    static Material generatorItem(String type) { return switch(type){case "bronze"->Material.BRICK;case "fer"->Material.IRON_INGOT;case "diamant"->Material.DIAMOND;default->Material.GOLD_INGOT;}; }
 }

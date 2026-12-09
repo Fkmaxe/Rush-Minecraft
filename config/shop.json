@@ -1,0 +1,192 @@
+[
+  {
+    "id": "sandstone",
+    "category": "blocs",
+    "material": "CUT_SANDSTONE",
+    "cost": {
+      "BRICK": 1
+    },
+    "label": "4 grès lisses",
+    "amount": 4
+  },
+  {
+    "id": "end_stone",
+    "category": "blocs",
+    "material": "END_STONE",
+    "cost": {
+      "BRICK": 4
+    },
+    "label": "Pierre de l’End"
+  },
+  {
+    "id": "pickaxe_3",
+    "category": "blocs",
+    "material": "IRON_PICKAXE",
+    "cost": {
+      "GOLD_INGOT": 1
+    },
+    "label": "Pioche III",
+    "enchantments": {
+      "efficiency": 3
+    },
+    "unbreakable": true
+  },
+  {
+    "id": "pickaxe_2",
+    "category": "blocs",
+    "material": "IRON_PICKAXE",
+    "cost": {
+      "IRON_INGOT": 3
+    },
+    "label": "Pioche II",
+    "enchantments": {
+      "efficiency": 2
+    },
+    "unbreakable": true
+  },
+  {
+    "id": "pickaxe_1",
+    "category": "blocs",
+    "material": "IRON_PICKAXE",
+    "cost": {
+      "IRON_INGOT": 1
+    },
+    "label": "Pioche I",
+    "enchantments": {
+      "efficiency": 1
+    },
+    "unbreakable": true
+  },
+  {
+    "id": "sword_3",
+    "category": "armes",
+    "material": "IRON_SWORD",
+    "cost": {
+      "IRON_INGOT": 7
+    },
+    "label": "Épée III",
+    "enchantments": {
+      "sharpness": 2,
+      "knockback": 1
+    },
+    "unbreakable": true
+  },
+  {
+    "id": "sword_2",
+    "category": "armes",
+    "material": "IRON_SWORD",
+    "cost": {
+      "IRON_INGOT": 3
+    },
+    "label": "Épée II",
+    "enchantments": {
+      "sharpness": 2
+    },
+    "unbreakable": true
+  },
+  {
+    "id": "sword_1",
+    "category": "armes",
+    "material": "IRON_SWORD",
+    "cost": {
+      "IRON_INGOT": 1
+    },
+    "label": "Épée I",
+    "enchantments": {
+      "sharpness": 1
+    },
+    "unbreakable": true
+  },
+  {
+    "id": "sword_4",
+    "category": "armes",
+    "material": "DIAMOND_SWORD",
+    "cost": {
+      "DIAMOND": 1,
+      "IRON_INGOT": 5
+    },
+    "label": "Épée IV",
+    "enchantments": {
+      "sharpness": 2,
+      "knockback": 1
+    },
+    "unbreakable": true
+  },
+  {
+    "id": "tnt",
+    "category": "armes",
+    "material": "TNT",
+    "cost": {
+      "IRON_INGOT": 3
+    },
+    "label": "TNT — fer"
+  },
+  {
+    "id": "tnt_diamond",
+    "category": "armes",
+    "material": "TNT",
+    "cost": {
+      "DIAMOND": 1
+    },
+    "label": "TNT — diamant"
+  },
+  {
+    "id": "flint",
+    "category": "armes",
+    "material": "FLINT_AND_STEEL",
+    "cost": {
+      "GOLD_INGOT": 1
+    },
+    "label": "Briquet — 14 utilisations",
+    "uses": 14
+  },
+  {
+    "id": "golden_apple",
+    "category": "equipement",
+    "material": "GOLDEN_APPLE",
+    "cost": {
+      "IRON_INGOT": 1
+    },
+    "label": "Pomme dorée"
+  },
+  {
+    "id": "chest_1",
+    "category": "armures",
+    "material": "LEATHER_CHESTPLATE",
+    "cost": {
+      "BRICK": 2
+    },
+    "label": "Armure I",
+    "armor_tier": 1,
+    "unbreakable": true,
+    "enchantments": {}
+  },
+  {
+    "id": "chest_2",
+    "category": "armures",
+    "material": "LEATHER_CHESTPLATE",
+    "cost": {
+      "IRON_INGOT": 2
+    },
+    "label": "Armure II",
+    "armor_tier": 2,
+    "unbreakable": true,
+    "enchantments": {
+      "protection": 1
+    }
+  },
+  {
+    "id": "chest_3",
+    "category": "armures",
+    "material": "LEATHER_CHESTPLATE",
+    "cost": {
+      "GOLD_INGOT": 1
+    },
+    "label": "Armure III",
+    "armor_tier": 3,
+    "unbreakable": true,
+    "enchantments": {
+      "protection": 2
+    }
+  }
+]

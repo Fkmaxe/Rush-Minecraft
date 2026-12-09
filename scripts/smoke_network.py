@@ -42,7 +42,10 @@ def main():
     root=Path(tempfile.mkdtemp(prefix='network-',dir=ROOT/'.cache'))
     (root/'artifacts').symlink_to(ROOT/'artifacts',target_is_directory=True)
     (root/'runtime').mkdir()
+    (root/'config').symlink_to(ROOT/'config',target_is_directory=True)
+    (root/'runtime/settings.json').write_text(json.dumps({'api_port':settings['api_port']}))
     token=secrets.token_hex(32)
+    (root/'runtime/api.token').write_text(token);(root/'runtime/api.token').chmod(0o600)
     log=make_logger(root/'runtime/events.jsonl')
     processes=Processes(root,settings,token,secrets.token_hex(32),log)
     history=History(root/'runtime/history')
@@ -53,7 +56,7 @@ def main():
         while not stop.wait(0.5):core.tick()
     thread=threading.Thread(target=ticker);thread.start()
     botproc=None
-    report_path=ROOT/'runtime/smoke-report.json'
+    report_path=ROOT/('runtime/rewards-report.json' if '--rewards-only' in sys.argv else 'runtime/smoke-report.json')
     report_path.write_text(json.dumps({'result':'RUNNING','workspace':str(root)},indent=2))
     print('Test workspace:',root,flush=True)
     try:
@@ -102,7 +105,7 @@ def main():
         print('PASS friend and team commands with clickable notifications',flush=True)
         exchange('chat',message='/rush');time.sleep(1)
         assert exchange('state')['window'], 'Rush menu missing'
-        exchange('click',slot=20)  # 1v1 button; the menu closes itself.
+        exchange('click',slot=19)  # 1v1 button; the menu closes itself.
         exchange('chat',name='RushBotB',message='/rush 1v1')
         mid=wait_for(lambda:next(iter(core.active),None),label='automatic matchmaking')
         wait_for(lambda:processes.status(mid)=='ready',label='game process ready')
@@ -113,64 +116,26 @@ def main():
         print('PASS GUI queue → deployment → automatic transfer → game start',flush=True)
         def console(cmd):
             p=processes.children[mid]['process'];p.stdin.write((cmd+'\n').encode());p.stdin.flush()
-        # Move players with server console to test combat without bridge pathfinding.
-        console('tp RushBotA -32.5 65 2');console('tp RushBotB -30.5 65 2');time.sleep(3)
-        # 1.8 cadence: hurt_ticks=20 blocks hits for 10 ticks (0.5 s), so the middle attack must be ignored.
-        # No sleep before the 2nd attack: the bot round trip alone is ~0.2 s, well inside the window.
-        exchange('attack',target='RushBotB')
-        exchange('attack',target='RushBotB');time.sleep(0.8)
-        exchange('attack',target='RushBotB');time.sleep(0.5)
-        state=exchange('state',name='RushBotB')
-        assert state['health']<20, state
-        hits=[e for e in game_events() if e['event']=='pvp_hit']
-        assert len(hits)==2 and all(h['damage']==4 for h in hits),hits
-        print('PASS 1.8 hit cadence, full-damage attacks and structured diagnostics',flush=True)
-        # 1.8 armor: iron chestplate = 6 points = 24 % (modern formula would give 16 %: 3.36).
-        console('item replace entity RushBotB armor.chest with minecraft:iron_chestplate');time.sleep(0.5)
-        exchange('attack',target='RushBotB');time.sleep(0.5)
-        armored=[e for e in game_events() if e['event']=='pvp_hit'][-1]
-        assert armored['armor']==6 and abs(armored['damage']-3.04)<0.01,armored
-        print('PASS 1.8 armor reduction',flush=True)
-        console('kill RushBotB')
-        time.sleep(5)
-        assert core.db.execute('SELECT state FROM matches WHERE id=?',(mid,)).fetchone()[0]=='ready'
-        assert exchange('state',name='RushBotB')['health']==20
-        print('PASS respawn while bed is intact',flush=True)
-        # Own bed is protected, opponent bed is breakable.
-        a=core.target('RushBotA');side=next(i for i,t in enumerate(core.active[mid]['teams']) if a in t)
-        own=-32 if side==0 else 32;enemy=-own
-        console(f'tp RushBotA {own} 65 3');console('give RushBotA minecraft:brick 4');time.sleep(1)
-        exchange('chat',message='/shop');time.sleep(0.5)
-        exchange('click',slot=10);time.sleep(0.5)  # Category « Blocs »
-        exchange('click',slot=10);time.sleep(0.5)  # 16 sandstone for 4 bronze
-        inventory=exchange('state')['items']
-        assert any(i['name']=='sandstone' and i['count']==16 for i in inventory),inventory
-        exchange('click',slot=10);time.sleep(0.5)
-        assert sum(i['count'] for i in exchange('state')['items'] if i['name']=='sandstone')==16
-        exchange('close')
-        console(f'summon minecraft:tnt {own} 65 2')
-        wait_for(lambda:any(e['event']=='tnt_launch' for e in game_events()),timeout=10,label='TNT launch')
-        assert exchange('state')['health']==20
-        print('PASS shop payment, insufficient funds and TNT launch diagnostics',flush=True)
-        console(f'tp RushBotA {own} 65 -1');time.sleep(1)
-        exchange('dig',position=[own,65,-3]);time.sleep(0.5)
-        assert not any(e['event']=='bed_destroyed' for e in game_events()),'Own bed destroyed'
-        console(f'tp RushBotA {enemy} 65 -1');time.sleep(1)
-        exchange('dig',position=[enemy,65,-3]);time.sleep(1)
-        assert any(e['event']=='bed_destroyed' for e in game_events()),'Enemy bed not destroyed'
-        console('kill RushBotB')
+        if '--rewards-only' in sys.argv:
+            from tests_gameplay import check_bed_rewards
+            check_bed_rewards(exchange,console,game_events,core,mid,wait_for)
+            report_path.write_text(json.dumps({'result':'PASS','client':'1.9.4','checks':['no_reward_first_two_beds','eight_tnt_total','four_tnt_per_base','repeat_reward','heart_cap'],'workspace':str(root)},indent=2))
+            print('PASS focused bed reward test',flush=True)
+            return
+        from tests_gameplay import check_gameplay
+        check_gameplay(exchange,console,game_events,core,mid,wait_for)
         wait_for(lambda:core.db.execute('SELECT state FROM matches WHERE id=?',(mid,)).fetchone()[0]=='finished',timeout=30,label='result callback')
         rows=core.db.execute("SELECT * FROM stats WHERE mode='global'").fetchall()
         assert len(rows)==2 and sum(r['wins'] for r in rows)==1
         wait_for(lambda:chat_seen('RushBotA','Elo') and chat_seen('RushBotB','Elo'),timeout=10,label='Elo result notification')
-        print('PASS bed protection + bed destruction + elimination + ranked result + Elo notification',flush=True)
+        print('PASS MDT best-of match: one ranked result + Elo notification',flush=True)
         wait_for(lambda:all(abs(exchange('state',name=n)['position']['x']-0.5)<1 for n in ('RushBotA','RushBotB')),timeout=30,label='lobby return')
         print('PASS automatic lobby return',flush=True)
         def ranked_record():
             path=history.find(mid);record=path and json.loads(path.read_text())
             return record if record and record['chronologie'] else None
         record=wait_for(ranked_record,timeout=40,label='game history timeline')
-        assert record['statut']=='terminee' and record['vainqueur'] in ('rouge','bleu') and record['classee'],record
+        assert record['statut']=='terminee' and record['vainqueur'] in ('orange','rose') and record['classee'],record
         steps=[e['evenement'] for e in record['chronologie']]
         assert steps[0]=='debut' and 'lit_detruit' in steps and 'mort' in steps and steps[-1]=='fin',steps
         assert all(row['elo_variation'] in (16,-16) for team in record['equipes'].values() for row in team),record['equipes']
@@ -208,7 +173,7 @@ def main():
         except AssertionError:
             drain();print('Editor chat:',[e['message'] for e in events if e.get('event')=='chat' and e.get('name')=='RushBotA' and 'sélectionné' not in e['message']][-12:],flush=True)
             shutil.copy(root/'runtime/servers'/editor_id/'console.log',root/'editor-console.log');shutil.copytree(root/'runtime/servers'/editor_id/'plugins/Rush',root/'editor-rush',symlinks=True);print('Editor console kept in',root/'editor-console.log',flush=True);raise
-        assert len(saved_map['generators'])==6 and len(saved_map['npcs'])==9,(len(saved_map['generators']),len(saved_map['npcs']))
+        assert len(saved_map['generators'])==11 and len(saved_map['npcs'])==9,(len(saved_map['generators']),len(saved_map['npcs']))
         regions=list((root/'runtime/maps/arene/world/region').glob('*.mca'))
         # Region files are written in 4 KiB sectors: any other size means a copy taken mid-write.
         assert regions and all(r.stat().st_size%4096==0 for r in regions),[(r.name,r.stat().st_size) for r in regions]
@@ -227,8 +192,8 @@ def main():
         wait_for(lambda:abs(exchange('state')['position']['x']-0.5)<1,timeout=30,label='editor lobby return')
         exchange('chat',message='/map enable arene');time.sleep(1)
         assert json.loads((root/'runtime/maps/arene/map.json').read_text())['enabled']
-        assert Maps(root/'runtime/maps').choose('1v1')[0]['name'] in ('arene','classic')
-        exchange('chat',message='/map disable classic');time.sleep(1)
+        assert Maps(root/'runtime/maps').choose('1v1')[0]['name'] in ('arene','mdt')
+        exchange('chat',message='/map disable mdt');time.sleep(1)
         import uuid as _uuid
         with core.lock:game=core.launch('1v1',[[str(_uuid.uuid4())],[str(_uuid.uuid4())]],False)
         assert core.active[game]['map']['name']=='arene'
@@ -285,8 +250,24 @@ def main():
         again=exchange('reconnect',name='RushBotB')
         assert again.startswith('kicked') and 'banni' in again,again
         print('PASS moderation: vanish, freeze, spectate in vanish + invsee, mute, report, staff menu, ban',flush=True)
+        # Exercise the exact administrative CLI against this isolated network in every mode.
+        import orchestrator.cli as cli
+        import contextlib, io
+        original_root, original_args = cli.ROOT, sys.argv
+        deployments = {}
+        try:
+            cli.ROOT = root
+            for mode in ('1v1','2v2','3v3','4v4'):
+                sys.argv = ['rush','deploy-test','--mode',mode]
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):cli.main()
+                deployments[mode] = json.loads(output.getvalue())
+                assert deployments[mode]['deployment']=='PASS',deployments[mode]
+                print('PASS CLI deploy-test',mode,deployments[mode]['match'],flush=True)
+        finally:
+            cli.ROOT, sys.argv = original_root, original_args
         exchange('quit')
-        report={'result':'PASS','client':'1.9.4','bot_physics':False,'checks':['lobby','proxy','friends','teams','gui','matchmaking','deployment','transfer','pvp_full_damage','diagnostics','respawn','shop','tnt_launch','own_bed_protection','enemy_bed','elimination','leaderboard','lobby_return','private_match','forfeit','notifications','elo_notification','map_editor','moderation','game_history'],'workspace':str(root)}
+        report={'result':'PASS','client':'1.9.4','bot_physics':False,'checks':['lobby','proxy','friends','teams','gui','matchmaking','deployment','transfer','pvp_full_damage','diagnostics','respawn','shop','own_bed_protection','enemy_bed','elimination','leaderboard','lobby_return','private_match','forfeit','notifications','elo_notification','map_editor','moderation','game_history','mdt_shop','atomic_payments','armor_slots','starter_colors','death_drops','starter_kit','feather_falling','tnt_countdown_1_9_4','fire_disabled','build_bridge_plus8','npc_shops','void_instant_kill','heart_cap','pearl_limit','tnt_limit','ally_tnt','permanent_bed_destruction','loot_explosion_protection','native_trades','heart_bonus','starting_island_respawn','base_destruction','round_reset','best_of','respawn_5s','sprint_knockback','bed_place_without_sneak','team_diamond_first_180s','resource_periods','item_expiry','cli_all_modes'],'deployments':deployments,'workspace':str(root)}
         report_path.write_text(json.dumps(report,indent=2))
         print(json.dumps(report,indent=2),flush=True)
     except BaseException as exc:

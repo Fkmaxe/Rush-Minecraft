@@ -9,7 +9,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-SIDES = ('rouge', 'bleu')
+SIDES = ('orange', 'rose')
 
 
 def now_iso():
@@ -62,7 +62,7 @@ class History:
     def finish(self, record, winner, stats, ratings):
         """ratings: uuid -> (before, after) for ranked games."""
         self._close(record, 'terminee')
-        record['vainqueur'] = SIDES[winner]
+        record['vainqueur'] = tuple(record['equipes'])[winner]
         for team in record['equipes'].values():
             for row in team:
                 s = stats.get(row['uuid'], {})
@@ -83,6 +83,7 @@ class History:
 
     def timeline(self, record, folder):
         """Read the game's event log (kept after the server stopped) into a readable timeline."""
+        sides = tuple(record['equipes'])
         names = {row['uuid']: row['pseudo'] for team in record['equipes'].values() for row in team}
         name = lambda uid: names.get(uid, uid)
         logs = sorted(Path(folder).glob('plugins/Rush/events-*.jsonl'), key=lambda p: p.name, reverse=True)
@@ -106,13 +107,19 @@ class History:
                 entry.update(evenement='mort', joueur=name(e.get('player')), par=name(e['killer']) if e.get('killer') else None,
                              vide=bool(e.get('void')), elimination=bool(e.get('eliminated')))
             elif kind == 'bed_destroyed':
-                entry.update(evenement='lit_detruit', equipe=SIDES[e['side']], par=name(e.get('player')))
+                entry.update(evenement='lit_detruit', equipe=sides[e['side']] if e['side'] in (0,1) else None, lit=e.get('bed'), par=name(e.get('player')))
+            elif kind == 'bed_captured':
+                entry.update(evenement='ile_capturee', lit=e.get('bed'), equipe=sides[e['team']], par=name(e.get('player')))
+            elif kind == 'round_finished':
+                entry.update(evenement='fin_manche', manche=e.get('round'), vainqueur=sides[e['winner']], score=e.get('score'))
+            elif kind == 'round_started':
+                entry.update(evenement='debut_manche', manche=e.get('round'))
             elif kind == 'player_forfeit':
                 entry.update(evenement='abandon', joueur=name(e.get('player')))
             elif kind == 'sudden_death':
                 entry['evenement'] = 'mort_subite'
             elif kind == 'game_finished':
-                entry.update(evenement='fin', vainqueur=SIDES[e['winner']])
+                entry.update(evenement='fin', vainqueur=sides[e['winner']])
             else:
                 continue
             timeline.append(entry)

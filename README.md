@@ -1,6 +1,6 @@
 # Rush Training
 
-Réseau Minecraft Java pour entraîner les joueurs d’un tournoi : lobby, parties Rush déployées à la demande, matchmaking 1v1/2v2/5v5, équipes, amis, parties privées et classements persistants.
+Réseau Minecraft Java pour entraîner les joueurs d’un tournoi : lobby, parties Rush déployées à la demande, matchmaking Rush MDT 1v1/2v2/3v3/4v4, équipes, amis, parties privées et classements persistants.
 
 **Client de référence : Java 1.9.4, comme Funcraft V2.** Le moteur est Paper 1.21.11, avec traduction ViaVersion/ViaBackwards sur Velocity et transfert d’identité BungeeGuard. Le combat est personnalisé, sans cooldown d’attaque. Ce projet n’utilise ni le code ni les cartes originales de Funcraft : les valeurs PvP et l’arène sont une première base à calibrer en jeu.
 
@@ -26,7 +26,7 @@ Le script installe Java 21 (dépôt Temurin si la distribution ne le fournit pas
 
 **Secours si l’authentification Microsoft/Mojang est en panne :** `rush auth offline && rush restart` accepte les comptes non vérifiés, et `rush auth online && rush restart` revient à la normale. En mode hors ligne, n’importe qui peut prendre n’importe quel pseudo. Pour limiter les dégâts, toutes les parties sont non classées (le classement n’est pas touché), l’administration en jeu est désactivée (utiliser la CLI), et le MOTD affiche « HORS LIGNE ». Les comptes hors ligne ont d’autres UUID : leurs amis et équipes ne sont pas ceux des comptes officiels. Revenir en ligne dès que possible.
 
-Administration ensuite avec `rush status`, `rush role <pseudo> admin`, `rush deploy-test --mode 5v5`, `rush logs`, `rush stop|start|restart`.
+Administration ensuite avec `rush status`, `rush role <pseudo> admin`, `rush deploy-test --mode 4v4`, `rush logs`, `rush stop|start|restart`.
 
 ## Démarrage en développement
 
@@ -73,7 +73,7 @@ Le matchmaking forme deux équipes de taille exacte en conservant les groupes. U
 
 ## Commandes et menus
 
-`/rush` ou la boussole ouvre le menu : profil (Elo, rang, V/D, K/D), files 1v1/2v2/5v5 avec le nombre de joueurs en attente, équipe, amis, classements, parties privées, et maps pour les administrateurs. `/team`, `/friend` et `/private` sans argument ouvrent directement leur menu. Les menus ont un cadre, des icônes, des têtes de joueurs et indiquent l’action de chaque clic (gauche, droit, Maj).
+`/rush` ou la boussole ouvre le menu : profil (Elo, rang, V/D, K/D), files 1v1/2v2/3v3/4v4 avec le nombre de joueurs en attente, équipe, amis, classements, parties privées, et maps pour les administrateurs. `/team`, `/friend` et `/private` sans argument ouvrent directement leur menu. Les menus ont un cadre, des icônes, des têtes de joueurs et indiquent l’action de chaque clic (gauche, droit, Maj).
 
 **Interface en jeu.** Au lobby, le TAB affiche le grade (ADMIN, MODO), le pseudo et l’Elo de chaque joueur, avec en-tête et pied de page (joueurs en ligne, parties, file, ton Elo et ton rang). Un scoreboard personnel affiche grade, Elo, rang, victoires/défaites, K/D, équipe et file, et une barre d’action indique le temps de recherche. En partie, le scoreboard montre carte, temps, lits et joueurs en vie par équipe, mort subite et fin. Le TAB est coloré par équipe, avec les kills, les éliminés barrés et ses propres statistiques en pied de page. Des titres et des sons marquent le compte à rebours, le départ, les lits détruits, la mort, la réapparition, l’élimination et la victoire. Le chat affiche le grade et l’Elo au lobby, l’équipe en partie.
 
@@ -81,7 +81,7 @@ Le matchmaking forme deux équipes de taille exacte en conservant les groupes. U
 
 | Commande | Usage |
 |---|---|
-| `/rush 1v1`, `/rush 2v2`, `/rush 5v5` | Inscription du joueur ou de l’équipe, par le chef |
+| `/rush 1v1`, `/rush 2v2`, `/rush 3v3`, `/rush 4v4` | Inscription du joueur ou de l’équipe, par le chef |
 | `/rush leave` | Quitter la file/le salon ou abandonner une partie |
 | `/rush status` | Rôle, équipe et état du réseau |
 | `/team invite <pseudo>` | Invitation persistante, 5 membres maximum |
@@ -93,7 +93,7 @@ Le matchmaking forme deux équipes de taille exacte en conservant les groupes. U
 | `/private join <code>`, `/private list` | Rejoindre et voir les camps |
 | `/private invite <pseudo>` | Envoyer un bouton « Rejoindre » à un joueur connecté |
 | `/private start` | Démarrer un salon complet, par son créateur |
-| `/leaderboard [global\|1v1\|2v2\|5v5]` | Top 10 par Elo puis victoires |
+| `/leaderboard [global\|1v1\|2v2\|3v3\|4v4]` | Top 10 par Elo puis victoires |
 | `/shop` | Boutique, à proximité de sa base |
 | `/rush admin` | Voir les parties actives, modérateur ou administrateur |
 | `/rush admin abort <id>` | Annuler sans résultat, modérateur ou administrateur |
@@ -144,32 +144,37 @@ Les freezes sont aussi conservés en base avec leur durée (`/history <pseudo>` 
 
 `/map edit <nom>` ouvre une instance dédiée, et l’admin y est transféré en créatif. La map y est construite librement. L’étoile du Nether (ou `/map` dans l’éditeur) ouvre le menu d’édition :
 
-- **Spawns** rouge et bleu à sa position et son orientation, avec téléportation vers chacun.
-- **Lits** : regarder un lit puis cliquer « Lit rouge » ou « Lit bleu ». Poser un lit propose aussi directement les deux boutons dans le chat.
-- **PNJ boutique** (blocs, armes, armures, équipement) : clic gauche pour l’équipe rouge, clic droit pour la bleue. Un clic droit sur un PNJ le sélectionne (surbrillance), puis on peut le déplacer à sa position, le supprimer ou changer sa boutique.
-- **Générateurs** bronze, fer ou or à sa position, et suppression du plus proche.
+- **Spawns** orange et rose à sa position et son orientation, avec téléportation vers chacun.
+- **Lits** : regarder un lit puis cliquer « Lit orange » ou « Lit rose ». Poser un lit propose aussi directement les deux boutons dans le chat.
+- **PNJ boutique** (blocs, armes, armures, équipement) : clic gauche pour l’équipe orange, clic droit pour la rose. Un clic droit sur un PNJ le sélectionne (surbrillance), puis on peut le déplacer à sa position, le supprimer ou changer sa boutique.
+- **Générateurs** bronze, argent (fer), or ou diamant à sa position, et suppression du plus proche.
 - **Limites** : bordure (taille et centre), hauteur de construction minimale et maximale, hauteur du vide.
 
 Des repères flottants montrent spawns, lits et générateurs, et le scoreboard indique ce qui manque. Rien n’est conservé sans **Enregistrer**. L’éditeur s’arrête alors proprement, l’orchestrateur copie le monde (blocs, entités) une fois tous les fichiers fermés, puis rouvre l’éditeur à l’endroit où l’admin se trouvait (quelques secondes). **Quitter** propose d’enregistrer ou d’abandonner les modifications. Un éditeur sans son admin pendant 10 minutes est fermé sans enregistrer.
 
 Une map ne peut être activée que si elle a ses deux spawns, ses deux lits et au moins un générateur de bronze. Les parties tirent au hasard une map active pour leur mode, sinon la map intégrée `classic`. Les maps sont dans `runtime/maps/<nom>/` (`map.json` + `world/`), à inclure dans les sauvegardes. Les données des joueurs (inventaire, position) ne sont jamais copiées dans une map. L’édition est désactivée en mode hors ligne.
 
-Les salons privés placent les participants alternativement rouge/bleu selon l’ordre d’arrivée. Ils expirent après 30 minutes ou au départ de leur créateur. Une équipe ne peut pas être modifiée pendant une inscription ou une partie.
+Les salons privés placent les participants alternativement orange/rose selon l’ordre d’arrivée. Ils expirent après 30 minutes ou au départ de leur créateur. Une équipe ne peut pas être modifiée pendant une inscription ou une partie.
 
-## Règles livrées
+## Règles livrées (Rush MDT)
 
-- Deux bases sur des îles, une île centrale et des lits. Construction jusqu’à Y=110. Les blocs de la carte sont protégés ; les blocs placés sont destructibles.
-- Bronze représenté par des briques toutes les secondes, fer toutes les 5 secondes, or au centre toutes les 10 secondes. Les ressources au sol sont plafonnées par générateur.
-- Boutique : blocs, épées, plastrons, pioche, TNT, briquet, pommes dorées. TNT à allumer au briquet ; explosion des constructions et propulsion des joueurs, sans dégâts directs d’explosion.
-- À la mort, l’équipement acheté et les ressources tombent au sol (l’épée en bois de départ est redonnée). Réapparition après 3 secondes tant que le lit existe ; protection de 2 secondes après réapparition, qui empêche aussi d’attaquer. Sans lit, la mort élimine le joueur.
-- Pas de dégâts entre alliés, de faim, de dégâts de chute, de balayage ni de bonus critique moderne. Les dégâts des armes sont fixés ; l’armure suit la formule 1.8 (4 % par point, 80 % maximum). Invulnérabilité de 10 ticks entre deux coups, comme en 1.8 (`hurt_ticks: 20`, Paper en applique la moitié). Le knockback reçoit le bonus de sprint 1.8, consommé par le coup : enchaîner demande un sprint reset (W-tap).
-- Une déconnexion en cours de partie est un abandon définitif. Tous les participants doivent arriver sous 120 secondes ; sinon la partie est annulée.
-- Lits détruits après 20 minutes ; match nul et sans classement après 25 minutes. Aucun spectateur externe ; un joueur éliminé peut observer sa partie.
-- Classement Elo initial 1000, K=32, résultat collectif, calcul par mode et global. Résultats enregistrés atomiquement une seule fois. Statistiques : victoires, défaites, kills, morts, lits. Les parties privées et annulées ne comptent pas.
+La référence complète est dans [docs/rush-rules.md](docs/rush-rules.md), mise à jour avec la liste du 7 décembre et les corrections du 8 décembre 2026.
+
+- **Kit** : 20 grès lisses, pioche fer Efficacité III, casque/pantalon/bottes cuir orange ou rose. Chute amortie III au premier spawn de la manche, II ensuite. Pioche : 250 utilisations provisoires, à confirmer.
+- **Mort** : instantanée dans le vide ; tout tombe sauf les trois pièces de cuir gratuites. Réapparition après 5 secondes avec le kit, sans conservation de l’équipement acheté. Les objets au sol résistent aux explosions.
+- **TNT et feu** : compte à rebours flottant au format `1.45s`, briquet réservé à l’allumage des TNT, feu désactivé.
+- **Lits** : +2 cœurs permanents par lit pour l’équipe, plafonnés à +4 (14 cœurs au total). À partir du troisième lit, chaque lit intermédiaire détruit offre 8 TNT au total à l’équipe, réparties entre ses deux spawners de base (4 + 4).
+- **Boutiques** : Le Bâtisseur, Le Terroriste, Le Tavernier et L’Armurier ; 16 offres reprenant les prix de référence. Menu de choix commun aux marchands centraux, puis commerce Minecraft natif ; accès direct aux échanges chez les quatre spécialistes latéraux. Les ressources sont déposées dans les cases d’entrée et consommées en récupérant le résultat. Les plastrons vendus sont en cuir.
+- **Générateurs MDT** : bronze 1 s, fer 15 s, or 60 s ; diamant à 3:00 puis toutes les 5 minutes, exclusivement sur les bases des équipes.
+- **Construction** : hauteur du pont +8 blocs ; Y=71 sur MDT, vide sous Y=45.
+- **Format conservé** : 1v1/2v2/3v3/4v4, 9 îles, 8 lits, best-of 3 configurable. Lits détruits définitivement pour la manche, survie et respawn uniquement grâce aux lits des îles de départ, remise à zéro entre manches et un résultat Elo par série.
+- **Autres réglages conservés** : 2 TNT allumées par équipe, propulsion sans dégâts directs d’explosion, chutes actives, pas de faim ni de dégâts alliés. Combat sans cooldown moderne, knockback configurable. Mort subite à 50 minutes, fin à 60 minutes.
+
+Les durabilités non précisées et les offres marquées « ! » sont distinguées des règles confirmées dans le document de référence. Les tests et leurs limites sont consignés dans [docs/validation.md](docs/validation.md).
 
 ## Configuration et diagnostics
 
-Modifier `config/settings.json` pour les valeurs partagées ; `runtime/settings.json` permet des surcharges locales. Les réglages PvP sont indépendants pour chaque mode : `attack_speed`, `hurt_ticks`, knockback horizontal/vertical, bonus de sprint `knockback_sprint_horizontal`/`knockback_sprint_vertical`, propulsion TNT horizontale/verticale. Une surcharge de `pvp` dans `runtime/settings.json` remplace le bloc entier : y recopier toutes les clés. **Redémarrer le réseau après modification.** Aucun rechargement à chaud ne change les règles d’une partie en cours.
+Modifier `config/settings.json` pour les valeurs partagées ; `runtime/settings.json` permet des surcharges locales. Les réglages PvP sont indépendants pour chaque mode : `attack_speed`, `hurt_ticks`, knockback horizontal/vertical, bonus de sprint `knockback_sprint_horizontal`/`knockback_sprint_vertical`, propulsion TNT horizontale/verticale. Une surcharge de `pvp` dans `runtime/settings.json` remplace le bloc entier : y recopier toutes les clés. La boutique est dans `config/shop.json`, les délais et règles dans `config/gameplay.json`. **Redémarrer le réseau après modification.** Aucun rechargement à chaud ne change les règles d’une partie en cours.
 
 L’API utilise le port 8787 par défaut. Dans l’espace de travail où le projet a été développé, ce port était occupé : la surcharge locale utilise **18787**.
 
@@ -178,7 +183,7 @@ python3 -m orchestrator.cli start --diagnostic
 python3 scripts/analyze_logs.py runtime
 ```
 
-Les événements de cycle de vie sont toujours enregistrés. `--diagnostic` ajoute `pvp_hit`, `tnt_launch` et des mesures TPS : UUID, dégâts, distance, ping, vecteur de propulsion et durée d’invulnérabilité. Les fichiers JSONL tournent par tranches de 10 Mo, avec cinq générations.
+Les événements de cycle de vie sont toujours enregistrés. `--diagnostic` ajoute les coups, dégâts, achats, équipements, générateurs, expirations, poses de blocs, interactions de lit, `tnt_launch` et des mesures TPS : UUID, dégâts, distance, ping, vecteur de propulsion et durée d’invulnérabilité. Les fichiers JSONL tournent par tranches de 10 Mo, avec cinq générations.
 
 | Fichier | Contenu |
 |---|---|
@@ -202,7 +207,7 @@ bash scripts/build.sh
 # Réseau démarré dans un autre terminal :
 python3 -m orchestrator.cli deploy-test --mode 1v1
 python3 -m orchestrator.cli deploy-test --mode 2v2
-python3 -m orchestrator.cli deploy-test --mode 5v5
+python3 -m orchestrator.cli deploy-test --mode 4v4
 # Partie complète avec deux clients automatisés 1.9.4 :
 npm install --prefix .cache/bots mineflayer@4.33.0 --no-audit --no-fund
 python3 scripts/smoke_network.py

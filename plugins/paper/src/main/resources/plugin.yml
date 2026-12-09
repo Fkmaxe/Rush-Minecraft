@@ -8,7 +8,7 @@ depend: [BungeeGuard]
 commands:
   rush:
     description: Menu et matchmaking Rush
-    usage: /rush [1v1|2v2|5v5|leave|status|admin]
+    usage: /rush [1v1|2v2|3v3|4v4|leave|status|admin]
   team:
     description: Équipe persistante
   friend:

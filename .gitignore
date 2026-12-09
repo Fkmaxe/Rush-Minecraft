@@ -1,0 +1,11 @@
+.cache/
+runtime/
+artifacts/
+target/
+__pycache__/
+*.pyc
+.env
+.DS_Store
+dist/
+cred-VM
+/archive-*.tar

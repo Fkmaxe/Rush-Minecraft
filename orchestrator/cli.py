@@ -17,6 +17,13 @@ def read_settings():
     local = ROOT/'runtime/settings.json'
     if local.exists():
         settings.update(json.loads(local.read_text()))
+    # Content is data, so balancing the shop/rules does not require recompiling Java.
+    rules = json.loads((ROOT/'config/gameplay.json').read_text())
+    overrides = settings.get('gameplay', {})
+    rules.update({k:v for k,v in overrides.items() if k != 'generator_seconds'})
+    rules['generator_seconds'].update(overrides.get('generator_seconds', {}))
+    settings['gameplay'] = rules
+    settings['shop'] = json.loads((ROOT/'config/shop.json').read_text())
     if settings['host'] != '127.0.0.1':
         raise ValueError('L’API de contrôle doit rester sur 127.0.0.1')
     if settings.get('test_offline'):
@@ -45,7 +52,7 @@ def main():
     sub.add_parser('status')
     sub.add_parser('stop')
     test = sub.add_parser('deploy-test')
-    test.add_argument('--mode', choices=['1v1','2v2','5v5'], default='1v1')
+    test.add_argument('--mode', choices=['1v1','2v2','3v3','4v4'], default='1v1')
     test.add_argument('--timeout', type=int, default=240)
     role = sub.add_parser('role')
     role.add_argument('name')

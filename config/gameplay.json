@@ -1,0 +1,36 @@
+{
+  "respawn_seconds": 5,
+  "spawn_protection_seconds": 0,
+  "starter_armor_protection": 0,
+  "starter_chest_protection": 0,
+  "generator_seconds": {
+    "bronze": 1,
+    "fer": 15,
+    "or": 60,
+    "diamant": 300
+  },
+  "generator_cap": 64,
+  "item_despawn_seconds": 60,
+  "fall_damage": true,
+  "tnt_damage": false,
+  "sudden_death_seconds": 3000,
+  "time_limit_seconds": 3600,
+  "best_of": 3,
+  "round_end_seconds": 5,
+  "allow_intermediate_beds": true,
+  "heart_bonus": 4,
+  "max_tnt_per_team": 2,
+  "allow_obsidian": false,
+  "allow_knockback_enchant": true,
+  "allow_bow": false,
+  "max_pearls_per_life": 1,
+  "starter_blocks": 20,
+  "starter_pickaxe_uses": 250,
+  "starter_feather_falling": 2,
+  "first_spawn_feather_falling": 3,
+  "heart_bonus_cap": 8,
+  "diamond_first_spawn_seconds": 180,
+  "extra_bed_rewards": {
+    "TNT": 8
+  }
+}

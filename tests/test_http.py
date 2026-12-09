@@ -35,9 +35,9 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(404,self.request('/deploy-test')[0])
         self.assertEqual(404,self.request('/missing',{})[0])
     def test_real_deployment_api_and_abort(self):
-        status,result=self.request('/deploy-test',{'mode':'5v5'})
+        status,result=self.request('/deploy-test',{'mode':'4v4'})
         self.assertEqual(200,status);mid=result['match']
-        self.assertEqual([5,5],list(map(len,self.core.active[mid]['teams'])))
+        self.assertEqual([4,4],list(map(len,self.core.active[mid]['teams'])))
         self.assertFalse(self.core.active[mid]['ranked'])
         self.assertEqual(200,self.request('/abort',{'match':mid})[0]);self.assertFalse(self.core.active)
 

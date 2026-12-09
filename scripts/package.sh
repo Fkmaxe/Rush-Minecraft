@@ -6,10 +6,10 @@ bash scripts/build.sh -q
 OUT=dist/rush-server
 rm -rf "$OUT" dist/rush-server.tar.gz
 mkdir -p "$OUT/scripts" "$OUT/docs" "$OUT/artifacts"
-cp -R orchestrator config "$OUT/"
+cp -R orchestrator config maps "$OUT/"
 find "$OUT" -name __pycache__ -prune -exec rm -rf {} +
 cp scripts/download.py scripts/analyze_logs.py "$OUT/scripts/"
-cp docs/rush.service docs/validation.md "$OUT/docs/"
+cp docs/rush.service docs/validation.md docs/rush-rules.md "$OUT/docs/"
 cp artifacts/rush-paper.jar artifacts/rush-proxy.jar "$OUT/artifacts/"
 cp README.md "$OUT/"
 cp deploy/install.sh "$OUT/install.sh"

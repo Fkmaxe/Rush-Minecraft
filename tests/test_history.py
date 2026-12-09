@@ -52,16 +52,29 @@ class HistoryTest(unittest.TestCase):
         self.write_events(mid, teams)
         self.core.finish(mid, 0, {teams[0][0]: {'kills': 2, 'deaths': 0, 'beds': 1}, teams[1][0]: {'kills': 0, 'deaths': 2, 'beds': 0}})
         record = self.read(mid)
-        self.assertEqual(('terminee', 'rouge'), (record['statut'], record['vainqueur']))
-        red = record['equipes']['rouge'][0]
+        self.assertEqual(('terminee', 'orange'), (record['statut'], record['vainqueur']))
+        red = record['equipes']['orange'][0]
         self.assertEqual((winner, 2, 1, 1000, 1016, 16), (red['pseudo'], red['kills'], red['lits'], red['elo_avant'], red['elo_apres'], red['elo_variation']))
-        self.assertEqual(-16, record['equipes']['bleu'][0]['elo_variation'])
+        self.assertEqual(-16, record['equipes']['rose'][0]['elo_variation'])
         self.assertEqual(['freeze', 'degel'], [m['action'] for m in record['moderation']])
         self.assertEqual('Player2', record['moderation'][0]['par'])
         steps = [(e['t'], e['evenement']) for e in record['chronologie']]
         self.assertEqual([('00:00', 'debut'), ('01:12', 'mort'), ('03:35', 'lit_detruit'), ('03:57', 'mort'), ('03:57', 'fin')], steps)
         self.assertTrue(record['chronologie'][1]['vide'] and record['chronologie'][3]['elimination'])
         self.assertEqual(winner, record['chronologie'][2]['par'])
+
+    def test_neutral_bed_destruction_is_not_assigned_to_a_team(self):
+        mid=self.game();teams=self.core.active[mid]['teams']
+        self.write_events(mid,teams)
+        folder=self.deployer.folder(mid)
+        path=folder/'plugins/Rush/events-0.jsonl'
+        rows=[json.loads(line) for line in path.read_text().splitlines()]
+        bed=next(e for e in rows if e['event']=='bed_destroyed');bed.update(side=-1,bed='flanc_est',bed_type='flank')
+        path.write_text('\n'.join(json.dumps(e) for e in rows)+'\n')
+        self.history.timeline(self.read(mid),folder)
+        entry=next(e for e in self.read(mid)['chronologie'] if e['evenement']=='lit_detruit')
+        self.assertIsNone(entry['equipe'])
+        self.assertEqual(entry['lit'],'flanc_est')
 
     def test_freeze_is_stored_with_its_duration_and_survives_restart(self):
         self.core.command(self.ids[2], 'Player2', 'freeze', ['Player0'])

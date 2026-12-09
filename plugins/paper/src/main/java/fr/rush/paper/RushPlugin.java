@@ -24,6 +24,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
     Arena arena;
     Editor editor;
     Menus menus;
+    RushItems items;
     Hud hud;
     Moderation moderation;
     World world;
@@ -39,9 +40,11 @@ public final class RushPlugin extends JavaPlugin implements Listener {
             handler=new FileHandler(getDataFolder()+"/events-%g.jsonl",10_000_000,5,true);
             handler.setFormatter(new java.util.logging.Formatter(){public String format(LogRecord r){return r.getMessage()+"\n";}});
             events.addHandler(handler);
+            items=new RushItems(this);
             api=new Api(this); menus=new Menus(this); hud=new Hud(this); moderation=new Moderation(this);
             getServer().getPluginManager().registerEvents(this,this);
             getServer().getPluginManager().registerEvents(menus,this);
+            getServer().getPluginManager().registerEvents(items,this);
             getServer().getPluginManager().registerEvents(moderation,this);
             // onEnable runs before the default world is created for STARTUP plugins.
             Bukkit.getScheduler().runTask(this,()-> {
@@ -111,7 +114,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
         p.getInventory().clear(); p.setGameMode(GameMode.ADVENTURE); p.teleport(new Location(world,0.5,65,0.5));
         p.getInventory().setItem(4,Menus.icon(Material.COMPASS,"<gold><bold>Menu Rush</bold></gold> <gray>(clic droit)","<gray>Jouer, équipe, amis, classements."));
         hud.join(p);
-        Text.title(p,"<gold><bold>RUSH</bold></gold>","<gray>Entraînement 1v1 • 2v2 • 5v5",10,40,15);
+        Text.title(p,"<gold><bold>RUSH</bold></gold>","<gray>MDT 1v1 • 2v2 • 3v3 • 4v4",10,40,15);
         Text.send(p,"<gray>Bienvenue,</gray> <yellow>"+p.getName()+"</yellow><gray> !</gray> "
             +"<click:run_command:'/rush'><hover:show_text:\"<gray>Ouvrir le menu\"><gold><bold>[Menu]</bold></gold></hover></click> "
             +"<click:run_command:'/rush 1v1'><hover:show_text:\"<gray>Rejoindre la file 1v1\"><green><bold>[Jouer 1v1]</bold></green></hover></click> "
@@ -160,7 +163,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
         if(action.equals("rush")) {
             if(args.length==0) {if(lobby())menus.main(p);else Text.error(p,"Le menu est disponible au lobby");return true;}
             action=args[0]; args=Arrays.copyOfRange(args,1,args.length);
-            if(Set.of("1v1","2v2","5v5").contains(action)) {args=new String[]{action};action="queue";}
+            if(Set.copyOf(RushItems.MODES).contains(action)) {args=new String[]{action};action="queue";}
         }
         if(action.equals("friend")&&args.length==0&&lobby()){menus.friends(p);return true;}
         if(action.equals("team")&&args.length==0&&lobby()){menus.team(p);return true;}
@@ -178,11 +181,11 @@ public final class RushPlugin extends JavaPlugin implements Listener {
     @Override public List<String> onTabComplete(CommandSender s,Command cmd,String label,String[] args) {
         List<String> choices;
         if(args.length==1) choices=switch(cmd.getName()) {
-            case "rush" -> List.of("1v1","2v2","5v5","leave","status","admin");
+            case "rush" -> List.of("1v1","2v2","3v3","4v4","leave","status","admin");
             case "team" -> List.of("invite","accept","deny","kick","leave","list");
             case "friend" -> List.of("add","accept","deny","remove","list");
             case "private" -> List.of("create","join","invite","start","list");
-            case "leaderboard" -> List.of("global","1v1","2v2","5v5");
+            case "leaderboard" -> List.of("global","1v1","2v2","3v3","4v4");
             case "kick","ban","unban","mute","unmute","warn","freeze","history","report","invsee","goto" -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
             case "spec" -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
             case "map" -> editor!=null?List.of("spawn","lit","tp","pnj","gen","bordure","hauteur","vide","info","save","quitter")
@@ -190,17 +193,17 @@ public final class RushPlugin extends JavaPlugin implements Listener {
             default -> List.of();
         };
         else if(args.length==2) choices=switch(cmd.getName()+" "+args[0]) {
-            case "private create" -> List.of("1v1","2v2","5v5");
+            case "private create" -> RushItems.MODES;
             case "team invite","team accept","team deny","team kick","friend add","friend accept","friend deny","friend remove","private invite" ->
                 Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
-            case "map spawn","map lit","map tp" -> List.of("rouge","bleu");
+            case "map spawn","map lit","map tp" -> List.of("orange","rose");
             case "map pnj" -> List.of("blocs","armes","armures","equipement","deplacer","supprimer","boutique");
             case "map gen" -> List.of("bronze","fer","or","supprimer");
             case "map bordure" -> List.of("centre","100","180","300");
             default -> List.of();
         };
         else if(args.length==2&&Set.of("ban","mute").contains(cmd.getName())) choices=List.of("30m","1h","1d","7d","perm");
-        else if(args.length==3&&cmd.getName().equals("map")&&args[0].equals("pnj")) choices=args[1].equals("boutique")?GameMap.SHOPS:List.of("rouge","bleu");
+        else if(args.length==3&&cmd.getName().equals("map")&&args[0].equals("pnj")) choices=args[1].equals("boutique")?GameMap.SHOPS:List.of("orange","rose");
         else if(args.length==3&&cmd.getName().equals("map")&&args[0].equals("create")) choices=List.of("classic","vide");
         else choices=List.of();
         String typed=args.length==0?"":args[args.length-1].toLowerCase(Locale.ROOT);
