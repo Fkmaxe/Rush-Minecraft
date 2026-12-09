@@ -1,6 +1,14 @@
-# Validation — corrections du 8 décembre 2026
+# Validation — corrections des 8 et 9 décembre 2026
 
 La référence actuelle est [rush-rules.md](rush-rules.md). Les comptes rendus plus anciens ci-dessous décrivent les profils testés à leur date, dont certaines règles ont depuis été remplacées.
+
+## Drops groupés aux pieds — 9 décembre 2026
+
+Les objets lâchés à la mort apparaissent à la position exacte des pieds, avec une vitesse initiale nulle, au lieu de la dispersion vanilla. La liste de drops vanilla est vidée pour éviter les doublons. Les trois pièces de cuir gratuites restent exclues ; la protection contre les explosions et l’expiration restent inchangées.
+
+Compilation réussie. `python3 scripts/smoke_network.py --drops-only` : **PASS** avec deux clients 1.9.4. Six piles distinctes observées au point de mort, sans déplacement horizontal après 1,7 seconde ; récupération exacte des 3 TNT, 2 pommes dorées, 7 diamants, 1 plastron, 1 pioche et 20 blocs, sans duplication. Preuves : `.cache/network-51_wyv3s` ; rapport : `runtime/drops-report.json`.
+
+Déployé sur la VM le 9 décembre 2026 après contrôle de zéro joueur et zéro partie active. Sauvegarde : `/root/rush-drops-backup-20261209-115420.tgz`. Service actif et démarrage 4v4 **PASS** (`rush-ad706a12bb4e`). Plugin installé identique au binaire testé : SHA-256 `3871ac1e5cae6dc8cbcafb0ef47b0da0efaa6829f0065e10e8e76ca126ab3762`.
 
 ## Corrections du 8 décembre 2026
 

@@ -56,7 +56,7 @@ def main():
         while not stop.wait(0.5):core.tick()
     thread=threading.Thread(target=ticker);thread.start()
     botproc=None
-    report_path=ROOT/('runtime/rewards-report.json' if '--rewards-only' in sys.argv else 'runtime/smoke-report.json')
+    report_path=ROOT/('runtime/drops-report.json' if '--drops-only' in sys.argv else 'runtime/rewards-report.json' if '--rewards-only' in sys.argv else 'runtime/smoke-report.json')
     report_path.write_text(json.dumps({'result':'RUNNING','workspace':str(root)},indent=2))
     print('Test workspace:',root,flush=True)
     try:
@@ -116,6 +116,12 @@ def main():
         print('PASS GUI queue → deployment → automatic transfer → game start',flush=True)
         def console(cmd):
             p=processes.children[mid]['process'];p.stdin.write((cmd+'\n').encode());p.stdin.flush()
+        if '--drops-only' in sys.argv:
+            from tests_gameplay import check_death_drops
+            check_death_drops(exchange,console,game_events,core,mid,wait_for)
+            report_path.write_text(json.dumps({'result':'PASS','client':'1.9.4','checks':['death_loot_at_feet','no_horizontal_scatter','no_duplicate_drops','starter_armor_excluded','loot_collectible'],'workspace':str(root)},indent=2))
+            print('PASS focused death drops test',flush=True)
+            return
         if '--rewards-only' in sys.argv:
             from tests_gameplay import check_bed_rewards
             check_bed_rewards(exchange,console,game_events,core,mid,wait_for)

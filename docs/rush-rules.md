@@ -1,6 +1,6 @@
 # Règles Rush
 
-Référence fournie par le propriétaire le **7 décembre 2026**, corrigée le **8 décembre 2026** (lits, commerces et résistance du stuff aux explosions), appliquée au profil du projet. Les valeurs provisoires sont indiquées ci-dessous. Cette liste remplace les anciens catalogues d’entraînement ; elle ne prétend pas confirmer les détails historiques encore inconnus.
+Référence fournie par le propriétaire le **7 décembre 2026**, corrigée les **8 et 9 décembre 2026** (lits, commerces, résistance du stuff aux explosions et drops groupés aux pieds), appliquée au profil du projet. Les valeurs provisoires sont indiquées ci-dessous. Cette liste remplace les anciens catalogues d’entraînement ; elle ne prétend pas confirmer les détails historiques encore inconnus.
 
 Le « Smooth Sandstone » du client 1.9.4 est le matériau moderne `CUT_SANDSTONE` (grès taillé), renommé lors de la 1.13 : [historique du bloc](https://minecraft.wiki/w/Cut_Sandstone). Le kit, le shop et son icône utilisent ce matériau pour préserver le bloc d’origine.
 
@@ -10,7 +10,7 @@ Le « Smooth Sandstone » du client 1.9.4 est le matériau moderne `CUT_SANDSTON
 - Bottes : **Chute amortie III au premier spawn**, puis **Chute amortie II** aux réapparitions. Dans le best-of existant, le premier spawn est réinitialisé à chaque manche.
 - Pioche de départ : **250 utilisations provisoires**, soit la durabilité normale du fer. La valeur historique reste à confirmer ; réglage `starter_pickaxe_uses`.
 - Mort instantanée dès le passage sous la hauteur du vide, même avec des cœurs supplémentaires.
-- Tout l’équipement tombe à la mort, y compris armes, pioches et plastron, sauf les trois pièces de cuir gratuites. Rien d’acheté n’est automatiquement rendu au respawn. Les objets au sol **résistent aux explosions**, y compris le stuff tombé à la mort et les ressources des spawners. Ils restent ramassables ; leur expiration normale à 60 secondes et leur perte dans le vide restent actives.
+- Tout l’équipement tombe à la mort, y compris armes, pioches et plastron, sauf les trois pièces de cuir gratuites. Rien d’acheté n’est automatiquement rendu au respawn. Les objets sont déposés **ensemble aux pieds du joueur, à l’endroit exact de sa mort, sans projection aléatoire**. Les objets au sol **résistent aux explosions**, y compris le stuff tombé à la mort et les ressources des spawners. Ils restent ramassables ; leur expiration normale à 60 secondes et leur perte dans le vide restent actives.
 - Réapparition après **5 secondes**, si l’équipe possède encore au moins un **lit actif sur ses îles de départ**. Les lits intermédiaires ne permettent jamais de réapparaître.
 - Équipes : **orange** et **rose** (cuir, lits, noms, TAB, scoreboard, menus et notifications).
 - Hauteur de construction : **Y du bloc du pont de base + 8**, inclus. La carte MDT utilise `bridge_y: 63`, donc Y=71 maximum. L’éditeur permet `/map pont <y>` ; sans argument, il prend le bloc sous les pieds. Une ancienne carte sans `bridge_y` conserve sa limite explicite.

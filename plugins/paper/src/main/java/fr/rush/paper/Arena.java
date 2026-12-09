@@ -530,7 +530,12 @@ final class Arena implements Listener {
         Player p=e.getEntity();UUID id=p.getUniqueId();if(!sides.containsKey(id))return;
         // Only the three free leather pieces are excluded; all other equipment drops.
         e.deathMessage(null);e.setKeepInventory(false);
-        e.getDrops().removeIf(plugin.items::starter);e.setDroppedExp(0);stats.get(id)[1]++;
+        List<ItemStack> loot=e.getDrops().stream().filter(i->!plugin.items.starter(i)).map(ItemStack::clone).toList();
+        e.getDrops().clear();e.setDroppedExp(0);stats.get(id)[1]++;
+        // Replace vanilla's scattered death drops with exact feet-position drops.
+        // Set velocity before spawning so clients never see a random launch.
+        Location feet=p.getLocation();
+        for(ItemStack stack:loot)plugin.world.dropItem(feet,stack,item->item.setVelocity(new Vector()));
         UUID killer=lastAttacker.remove(id);
         if(killer!=null&&System.currentTimeMillis()-lastHit.getOrDefault(id,0L)>=10000)killer=null;
         if(killer!=null)stats.get(killer)[0]++;
@@ -541,7 +546,7 @@ final class Arena implements Listener {
             :(void_?"<gray>a été poussé dans le vide par</gray> ":"<gray>a été tué par</gray> ")+colored(killer)+"<gray>.</gray>";
         broadcast(colored(id)+" "+how+(finalKill?" <dark_red><bold>ÉLIMINÉ</bold></dark_red>":""));
         if(killer!=null){Player k=Bukkit.getPlayer(killer);if(k!=null){Text.sound(k,finalKill?Sound.ENTITY_PLAYER_LEVELUP:Sound.ENTITY_EXPERIENCE_ORB_PICKUP,1f);Text.actionBar(k,"<green>+1 kill</green> <gray>sur</gray> "+colored(id));}}
-        Map<String,Object> death=new HashMap<>(Map.of("player",id.toString(),"eliminated",finalKill,"void",void_,"drops",e.getDrops().stream().map(i->i.getType().name()+":"+i.getAmount()).toList()));
+        Map<String,Object> death=new HashMap<>(Map.of("player",id.toString(),"eliminated",finalKill,"void",void_,"drops",loot.stream().map(i->i.getType().name()+":"+i.getAmount()).toList()));
         if(killer!=null)death.put("killer",killer.toString());
         plugin.event("player_death",death,false);
         checkWin();

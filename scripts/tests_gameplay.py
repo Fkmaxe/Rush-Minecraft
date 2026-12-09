@@ -380,3 +380,39 @@ def check_bed_rewards(exchange, console, events, core, mid, wait_for):
         total=sum(i['count'] for i in exchange('state')['items'] if i['name']=='tnt')
         assert total==8*(number-2), total
         print(f'PASS bed {number}: 8 TNT total, 4 per base, health capped at 14 hearts',flush=True)
+
+
+def check_death_drops(exchange, console, events, core, mid, wait_for):
+    """Observe dropped entities from the second client, then collect all loot."""
+    uid=core.target('RushBotA')
+    console('tp RushBotA 1024.5 64 1021.5')
+    console('tp RushBotB 1024.5 64 1017.5')
+    for material,amount in [('tnt',3),('golden_apple',2),('diamond',7),('leather_chestplate',1)]:
+        console(f'give RushBotA minecraft:{material} {amount}')
+    time.sleep(1)
+    console('kill @e[type=minecraft:item]')
+    console('kill RushBotA')
+    death=wait_for(lambda:next((e for e in events() if e['event']=='player_death' and e['player']==uid),None),timeout=5)
+    assert len(death['drops'])==6,death
+    assert not any(d.startswith(('LEATHER_HELMET:','LEATHER_LEGGINGS:','LEATHER_BOOTS:')) for d in death['drops']),death
+    def ground():
+        return [e for e in exchange('entities',name='RushBotB') if e.get('name','').lower()=='item'
+                and math.hypot(e['position']['x']-1024.5,e['position']['z']-1021.5)<2]
+    wait_for(lambda:len(ground())==6,timeout=5,label='all six death stacks visible')
+    for delay in (.2,1.5):
+        time.sleep(delay)
+        loot=ground();assert len(loot)==6,loot
+        assert all(abs(e['position']['x']-1024.5)<.01 and abs(e['position']['z']-1021.5)<.01
+                   and abs(e['position']['y']-64)<.1 for e in loot),loot
+    print('PASS six loot stacks remain exactly at the feet, without scatter or duplicates',flush=True)
+    before={}
+    for item in exchange('state',name='RushBotB')['items']:
+        before[item['name']]=before.get(item['name'],0)+item['count']
+    console('tp RushBotB 1024.5 64 1021.5')
+    wait_for(lambda:not ground(),timeout=5,label='death loot collected')
+    after={}
+    for item in exchange('state',name='RushBotB')['items']:
+        after[item['name']]=after.get(item['name'],0)+item['count']
+    for material,amount in [('tnt',3),('golden_apple',2),('diamond',7),('leather_chestplate',1),('iron_pickaxe',1),('sandstone',20)]:
+        assert after.get(material,0)-before.get(material,0)==amount,(material,before,after)
+    print('PASS all death loot collected once; free leather armor excluded',flush=True)
