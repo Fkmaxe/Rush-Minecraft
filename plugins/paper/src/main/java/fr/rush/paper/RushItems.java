@@ -89,7 +89,7 @@ final class RushItems implements Listener {
         Map.entry(Material.BRICK,"<#d08a4b>Bronze"),Map.entry(Material.IRON_INGOT,"<white>Fer"),
         Map.entry(Material.GOLD_INGOT,"<yellow>Or"),Map.entry(Material.DIAMOND,"<aqua>Diamant"),
         Map.entry(Material.CUT_SANDSTONE,"<white>Grès lisse"),Map.entry(Material.SMOOTH_SANDSTONE,"<white>Grès lisse"),
-        Map.entry(Material.END_STONE,"<white>Pierre de l’End"),Map.entry(Material.OBSIDIAN,"<white>Obsidienne"),
+        Map.entry(Material.END_STONE,"<white>Pierre de l’End"),Map.entry(Material.DARK_OAK_FENCE,"<white>Barrière en chêne noir"),Map.entry(Material.OBSIDIAN,"<white>Obsidienne"),
         Map.entry(Material.TNT,"<red>TNT"),Map.entry(Material.COOKED_BEEF,"<white>Steak"),
         Map.entry(Material.GOLDEN_APPLE,"<gold>Pomme dorée"),Map.entry(Material.FLINT_AND_STEEL,"<white>Briquet"),
         Map.entry(Material.ENDER_PEARL,"<white>Perle de l’Ender"),Map.entry(Material.ARROW,"<white>Flèche"),

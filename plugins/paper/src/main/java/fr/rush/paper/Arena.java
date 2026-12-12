@@ -39,7 +39,7 @@ final class Arena implements Listener {
     private final int[] destroyedBeds={0,0};
     private final Set<String> placed=new HashSet<>();
     /** Map blocks players may mine; restored at the next round. */
-    private static final Set<Material> MINEABLE=EnumSet.of(Material.SMOOTH_SANDSTONE,Material.CUT_SANDSTONE,Material.END_STONE); // CUT_SANDSTONE: the 1.9.4 "smooth sandstone".
+    private static final Set<Material> MINEABLE=EnumSet.of(Material.SMOOTH_SANDSTONE,Material.CUT_SANDSTONE,Material.END_STONE,Material.DARK_OAK_FENCE); // CUT_SANDSTONE: the 1.9.4 "smooth sandstone".
     private final Map<String,org.bukkit.block.data.BlockData> mined=new HashMap<>();
     /** Dead players waiting on their bed: hidden from everyone, motionless, not spectators. */
     private final Set<UUID> respawning=new HashSet<>();
