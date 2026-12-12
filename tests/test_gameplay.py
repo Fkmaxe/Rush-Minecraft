@@ -55,7 +55,8 @@ class MdtMapTests(unittest.TestCase):
             self.assertTrue(mdt['enabled']);self.assertEqual(problems(mdt),[])
             self.assertFalse(maps.load('classic')['enabled'])
             self.assertTrue(maps.world('mdt'))
-            self.assertEqual(sorted(b['type'] for b in mdt['beds']),['flank','flank','island','island','main','main','rear','rear'])
+            self.assertEqual(sorted(b['type'] for b in mdt['beds']),['island']*6+['main']*2)
+            self.assertEqual(sorted(b['id'] for b in mdt['beds']),[f'ile_{i}' for i in range(1,7)]+['spawn_orange','spawn_rose'])
             self.assertEqual([sum(b['owner']==s for b in mdt['beds']) for s in (0,1,-1)],[1,1,6])  # 2 spawns, 6 islands.
             self.assertEqual(maps.choose('4v4')[0]['name'],'mdt')
             maps.set_enabled('classic',True);maps2=Maps(out)  # Installed once: admin choices stay.
@@ -108,6 +109,16 @@ class MdtMapTests(unittest.TestCase):
             customized=copy.deepcopy(old);customized['npcs'][0]['x']+=1
             maps._write('mdt',customized)
             self.assertEqual(Maps(out).load('mdt'),upgrade(copy.deepcopy(customized)))
+
+    def test_beds_named_spawn_then_islands_clockwise(self):
+        m=upgrade(json.loads((ROOT/'maps/mdt/previous-map.json').read_text()))
+        self.assertEqual(upgrade(copy.deepcopy(m)),m)  # Stable names.
+        import math
+        cx,cz=m['border']['x'],m['border']['z'];angle=lambda b:math.atan2(b['z']+.5-cz,b['x']+.5-cx)
+        start=angle(next(b for b in m['beds'] if b['id']=='spawn_orange'))
+        order=[b['id'] for b in sorted((b for b in m['beds'] if b['type']!='main'),key=lambda b:(angle(b)-start)%(2*math.pi))]
+        self.assertEqual(order,[f'ile_{i}' for i in range(1,7)])
+        self.assertTrue(all(b['type'] in ('main','island') for b in m['beds']))
 
     def test_one_spawn_bed_per_team(self):
         # Older MDT saves had two spawn beds per team: the one nearest the start stays.

@@ -71,7 +71,7 @@ final class Editor implements Listener {
             if(map.spawns[side]!=null)label(map.spawn(plugin.world,side),"<"+Text.sideColor(side)+"><bold>⚑ Départ "+SIDES.get(side),new ItemStack(side==0?Material.ORANGE_WOOL:Material.PINK_WOOL));
         for(GameMap.Bed bed:map.beds) {
             label(map.foot(plugin.world,bed).getLocation().add(0.5,0.6,0.5),"<"+Text.sideColor(bed.owner)+"><bold>♥ "+GameMap.bedLabel(bed),null);
-            if(bed.main())label(GameMap.location(plugin.world,bed.spawn),"<"+Text.sideColor(bed.owner)+">↺ Réapparition "+bed.id,null);
+            if(bed.main())label(GameMap.location(plugin.world,bed.spawn),"<"+Text.sideColor(bed.owner)+">↺ Réapparition "+SIDES.get(bed.owner),null);
         }
     }
     private void npcMarker(World world,GameMap.Npc npc) {
@@ -204,6 +204,9 @@ final class Editor implements Listener {
     @EventHandler public void mobs(CreatureSpawnEvent e){if(e.getSpawnReason()!=CreatureSpawnEvent.SpawnReason.CUSTOM)e.setCancelled(true);}
 
     // ------------------------------------------------------------------ menu
+    private String freeIslandId() {
+        for(int i=1;;i++){String id="ile_"+i;if(map.beds.stream().noneMatch(x->x.id.equals(id)))return id;}
+    }
     private ItemStack heightIcon(boolean has) {
         return Menus.icon(Material.SMOOTH_SANDSTONE_SLAB,has?"<aqua>Hauteur du PNJ sélectionné : <white>"+String.format(Locale.ROOT,"%.1f",selected.y):"<dark_gray>Aucun PNJ sélectionné",
             "<yellow>Clic gauche : monter d’½ bloc","<yellow>Clic droit : descendre d’½ bloc","<gray>Pour un PNJ à moitié dans un bloc.");
@@ -408,11 +411,10 @@ final class Editor implements Listener {
                     String previousSpawn="";
                     if(node.main()) {
                         // One spawn island per team: the previous one becomes a normal island.
-                        for(GameMap.Bed other:map.beds)if(other.main()&&other.owner==node.owner){other.type="island";other.owner=-1;previousSpawn=" <gray>(l’ancien spawn "+other.id+" redevient une île)";}
+                        for(GameMap.Bed other:map.beds)if(other.main()&&other.owner==node.owner){other.type="island";other.owner=-1;other.id=freeIslandId();previousSpawn=" <gray>(l’ancien spawn redevient "+GameMap.bedLabel(other)+")";}
                         map.spawns[node.owner]=node.spawn.clone();
                     }
-                    String prefix=node.main()?"spawn_"+SIDES.get(node.owner):"ile";
-                    for(int i=1;;i++){String id=prefix+"_"+i;if(map.beds.stream().noneMatch(x->x.id.equals(id))){node.id=id;break;}}
+                    node.id=node.main()?"spawn_"+SIDES.get(node.owner):freeIslandId(); // Renumbered clockwise at the next load.
                     map.beds.add(node);changed();
                     Text.ok(p,"<green>Lit</green> "+GameMap.bedLabel(node)+" <green>défini"+(node.main()?", départ et réapparition ici":"")+".</green>"+previousSpawn);
                 }

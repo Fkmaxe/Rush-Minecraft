@@ -110,6 +110,29 @@ def demote_extra_spawns(m):
                 bed['type'], bed['owner'] = 'island', -1
 
 
+def name_beds(m):
+    """One naming scheme: spawn_orange, spawn_rose, then ile_1, ile_2... clockwise around the
+    border centre, starting from the orange spawn. Older names (rouge_1, flanc_est...) and types
+    ("flank", "rear") are replaced."""
+    beds = m.get('beds')
+    if not isinstance(beds, list) or not all(isinstance(b, dict) and 'x' in b and 'z' in b for b in beds) or not beds:
+        return
+    border = m.get('border') or {}
+    cx = border.get('x', sum(b['x'] for b in beds) / len(beds))
+    cz = border.get('z', sum(b['z'] for b in beds) / len(beds))
+    angle = lambda b: math.atan2(b['z'] + .5 - cz, b['x'] + .5 - cx)  # Growing clockwise: z points south.
+    orange = next((b for b in beds if b.get('type') == 'main' and b.get('owner') == 0), None)
+    start = angle(orange) if orange else -math.pi
+    for bed in beds:
+        if bed.get('type') == 'main' and bed.get('owner') in (0, 1):
+            bed['id'] = 'spawn_' + SIDE_LABELS[bed['owner']]
+        elif bed.get('type') in ('flank', 'rear'):
+            bed['type'] = 'island'
+    islands = sorted((b for b in beds if b.get('type') != 'main'), key=lambda b: (angle(b) - start) % (2 * math.pi))
+    for number, bed in enumerate(islands, 1):
+        bed['id'] = f'ile_{number}'
+
+
 def upgrade(m):
     """Maps saved before MDT had exactly one [x, y, z, facing] bed per team: make them main beds.
     Typed generators (before the single generator kind) are merged, one per island."""
@@ -119,6 +142,7 @@ def upgrade(m):
                       'facing': bed[3], 'spawn': m['spawns'][side]}
                      for side, bed in enumerate(beds) if bed is not None]
     demote_extra_spawns(m)
+    name_beds(m)
     m['generators'] = merge_generators(m.get('generators', []), m.get('beds', []))
     m['modes'] = [mode for mode in MODES if mode in m.get('modes', [])] or list(MODES)
     return m

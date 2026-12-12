@@ -281,7 +281,7 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     wait_for(lambda:count('iron_shovel')==1,timeout=5,label='exploded loot remains collectible')
     print('PASS ally TNT spares own bed; dropped gear survives and remains collectible', flush=True)
     # Neutral beds are destroyed once and never become respawn points.
-    flank = next(b for b in mdt['beds'] if b['type'] == 'flank')
+    flank = next(b for b in mdt['beds'] if b['type'] != 'main')
     heal('RushBotA'); ignite(flank)
     destroyed = wait_for(lambda: last('bed_destroyed', bed=flank['id']), timeout=10, label='neutral bed destroyed')
     assert destroyed['team'] == side and destroyed['max_health'] == 20 + rules['heart_bonus'], destroyed
@@ -298,7 +298,7 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     ignite(flank);time.sleep(4.5)
     assert sum(e['event']=='bed_destroyed' and e['bed']==flank['id'] for e in events())==1
     # B destroys a neutral bed, which must not save B after its spawn bed is lost.
-    neutral=next(b for b in mdt['beds'] if b['type']=='rear')
+    neutral=[b for b in mdt['beds'] if b['type']!='main'][1]
     console('give RushBotB minecraft:flint_and_steel');ignite(neutral,actor='RushBotB')
     wait_for(lambda:last('bed_destroyed',bed=neutral['id']),timeout=10)
     assert not any(e['event']=='bed_captured' for e in events())

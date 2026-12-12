@@ -128,7 +128,8 @@ final class GameMap {
         return spawnTeam(gen)>=0?RESOURCES:RESOURCES.subList(0,3);
     }
     static String bedLabel(Bed bed) {
-        return (bed.main()?"Spawn "+(bed.owner==0?"orange":"rose"):"Île")+" ("+bed.id+")";
+        if(bed.main())return "Spawn "+(bed.owner==0?"orange":"rose");
+        return bed.id.matches("ile_\\d+")?"Île "+bed.id.substring(4):"Île ("+bed.id+")";
     }
     static String shopLabel(String shop) {
         return switch(shop){case "blocs"->"Le Bâtisseur";case "armes"->"Le Terroriste";case "armures"->"L’Armurier";case "tout"->"Marchand";default->"Le Tavernier";};
