@@ -60,7 +60,7 @@ final class RushItems implements Listener {
         int bestOf=seconds("best_of");
         if(bestOf<1||bestOf>5||bestOf%2==0)throw new IllegalArgumentException("best_of : 1, 3 ou 5");
         for(String key:List.of("max_tnt_per_team","max_pearls_per_life","heart_bonus","heart_bonus_cap","round_end_seconds","diamond_first_spawn_seconds","starter_blocks","starter_feather_falling","first_spawn_feather_falling"))if(seconds(key)<0)throw new IllegalArgumentException("Règle invalide : "+key);
-        if(seconds("starter_pickaxe_uses")<1||seconds("starter_pickaxe_uses")>Material.IRON_PICKAXE.getMaxDurability())throw new IllegalArgumentException("Durabilité de la pioche de départ invalide");
+        if(seconds("starter_pickaxe_uses")<1||seconds("starter_pickaxe_uses")>Material.STONE_PICKAXE.getMaxDurability())throw new IllegalArgumentException("Durabilité de la pioche de départ invalide");
         if(seconds("starter_blocks")>64)throw new IllegalArgumentException("64 blocs maximum au départ");
         for(var reward:rules.getAsJsonObject("extra_bed_rewards").entrySet()) {
             Material material=Material.valueOf(reward.getKey());
@@ -133,10 +133,10 @@ final class RushItems implements Listener {
         p.getInventory().setBoots(boots);
         p.getInventory().setLeggings(starter(Material.LEATHER_LEGGINGS,side,0,"Pantalon de départ"));
         p.getInventory().setHelmet(starter(Material.LEATHER_HELMET,side,0,"Casque de départ"));
-        ItemStack pickaxe=new ItemStack(Material.IRON_PICKAXE);
-        pickaxe.addUnsafeEnchantment(Enchantment.EFFICIENCY,3);
+        ItemStack pickaxe=new ItemStack(Material.STONE_PICKAXE);
+        pickaxe.addUnsafeEnchantment(Enchantment.EFFICIENCY,2);
         Damageable meta=(Damageable)pickaxe.getItemMeta();meta.displayName(Text.item("<white>Pioche de départ"));
-        meta.setDamage(Material.IRON_PICKAXE.getMaxDurability()-seconds("starter_pickaxe_uses"));pickaxe.setItemMeta(meta);
+        meta.setDamage(Material.STONE_PICKAXE.getMaxDurability()-seconds("starter_pickaxe_uses"));pickaxe.setItemMeta(meta);
         p.getInventory().setItem(0,pickaxe);
         if(seconds("starter_blocks")>0)p.getInventory().setItem(1,named(new ItemStack(Material.CUT_SANDSTONE,seconds("starter_blocks"))));
     }
@@ -197,16 +197,24 @@ final class RushItems implements Listener {
         e.setCurrentItem(rest.getAmount()>0?rest:null);
     }
     /** Choosing another trade must not fill the slots by itself: vanilla does, so give the items back next tick. */
+    /** Vanilla sends the payment back to the inventory then auto-fills the new trade: undo both, the payment stays put. */
     @EventHandler public void selectTrade(TradeSelectEvent e) {
         if(!(e.getWhoClicked() instanceof Player p)||!trading(p))return;
+        MerchantInventory before=e.getInventory();
+        ItemStack[] kept=new ItemStack[2];
+        for(int slot=0;slot<2;slot++){ItemStack in=before.getItem(slot);kept[slot]=in==null||in.getType().isAir()?null:in.clone();}
         Bukkit.getScheduler().runTask(plugin,()->{
             if(!trading(p))return;
             MerchantInventory inv=(MerchantInventory)p.getOpenInventory().getTopInventory();
-            for(int slot=0;slot<2;slot++) {
-                ItemStack in=inv.getItem(slot);if(in==null||in.getType().isAir())continue;
-                inv.setItem(slot,null);
-                p.getInventory().addItem(in).values().forEach(left->p.getWorld().dropItem(p.getLocation(),left));
-            }
+            List<ItemStack> back=new ArrayList<>();
+            for(int slot=0;slot<2;slot++){ItemStack in=inv.getItem(slot);if(in!=null&&!in.getType().isAir())back.add(in.clone());inv.setItem(slot,null);}
+            List<ItemStack> over=new ArrayList<>();
+            for(ItemStack in:back)over.addAll(p.getInventory().addItem(in).values());
+            for(int slot=0;slot<2;slot++){if(kept[slot]==null)continue;
+                int missing=p.getInventory().removeItem(kept[slot].clone()).values().stream().mapToInt(ItemStack::getAmount).sum();
+                int amount=kept[slot].getAmount()-missing;
+                if(amount>0){ItemStack put=kept[slot].clone();put.setAmount(amount);inv.setItem(slot,put);}}
+            for(ItemStack left:over)p.getInventory().addItem(left).values().forEach(drop->p.getWorld().dropItem(p.getLocation(),drop));
             p.updateInventory();
         });
     }

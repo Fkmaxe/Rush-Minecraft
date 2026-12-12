@@ -160,7 +160,7 @@ Les salons privés placent les participants alternativement orange/rose selon l�
 
 La référence complète est dans [docs/rush-rules.md](docs/rush-rules.md), mise à jour avec la liste du 7 décembre et les corrections du 8 décembre 2026.
 
-- **Kit** : 20 grès lisses, pioche fer Efficacité III, casque/pantalon/bottes cuir orange ou rose. Chute amortie III au premier spawn de la manche, II ensuite. Pioche : 25 utilisations provisoires, à confirmer.
+- **Kit** : 20 grès lisses, pioche pierre Efficacité II, casque/pantalon/bottes cuir orange ou rose. Chute amortie III au premier spawn de la manche, II ensuite. Pioche : 25 utilisations provisoires, à confirmer.
 - **Mort** : dans le vide au plus tard à Y=0 (environ 4 s de chute) ; tout tombe sauf les trois pièces de cuir gratuites, éparpillé sur 3×3 blocs. Attente de 5 secondes sur son lit, invisible et immobile, puis réapparition avec le kit, sans conservation de l’équipement acheté. Les objets au sol résistent aux explosions.
 - **TNT et feu** : compte à rebours flottant au format `1.45s`, briquet réservé à l’allumage des TNT, feu désactivé.
 - **Lits** : +2 cœurs permanents par lit pour l’équipe, plafonnés à +4 (14 cœurs au total). À partir du troisième lit, chaque lit intermédiaire détruit offre 8 TNT au total à l’équipe, déposées sur le générateur de son île de spawn.

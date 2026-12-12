@@ -116,7 +116,7 @@ final class Arena implements Listener {
             teams[side].prefix(Text.mm(side==0?"<gold>[O] ":"<light_purple>[R] "));
             teams[side].setAllowFriendlyFire(false);
         }
-        sidebar=new Sidebar(board,"<gold><bold>RUSH MDT</bold></gold> <dark_gray>•</dark_gray> <yellow>BO"+bestOf);
+        sidebar=new Sidebar(board,"<gold><bold>RUSH MDT</bold></gold>"+(rounds()?" <dark_gray>•</dark_gray> <yellow>BO"+bestOf:""));
         Bukkit.getScheduler().runTaskTimer(plugin,this::tick,20,20);
         Bukkit.getScheduler().runTaskTimer(plugin,this::generators,5,5);
         Bukkit.getScheduler().runTaskTimer(plugin,this::tntCountdowns,1,1);
@@ -150,8 +150,8 @@ final class Arena implements Listener {
                 if(countdown--<=0) {
                     state="running";
                     for(UUID id:sides.keySet()) {if(!member(id))continue;Player p=Bukkit.getPlayer(id);p.setGameMode(GameMode.SURVIVAL);equip(p);
-                        Text.title(p,"<green><bold>Manche "+round,"<gray>Protège les lits de départ de ton équipe",0,30,10);Text.sound(p,Sound.ENTITY_PLAYER_LEVELUP,1f);}
-                    broadcast("<green><bold>Manche "+round+" !</bold></green> <gray>Chaque lit détruit donne +"+value("heart_bonus")/2+" cœurs à ton équipe (maximum +"+value("heart_bonus_cap")/2+"). Boutique : PNJ ou</gray> <white>/shop</white><gray>.</gray>");
+                        Text.title(p,rounds()?"<green><bold>Manche "+round:"<green><bold>C’est parti !","<gray>Protège les lits de départ de ton équipe",0,30,10);Text.sound(p,Sound.ENTITY_PLAYER_LEVELUP,1f);}
+                    broadcast((rounds()?"<green><bold>Manche "+round+" !</bold></green>":"<green><bold>La partie commence !</bold></green>")+" <gray>Chaque lit détruit donne +"+value("heart_bonus")/2+" cœurs à ton équipe (maximum +"+value("heart_bonus_cap")/2+"). Boutique : PNJ ou</gray> <white>/shop</white><gray>.</gray>");
                     plugin.event(round==1?"game_started":"round_started",Map.of("round",round),false);
                     checkWin();
                 } else for(Player p:Bukkit.getOnlinePlayers()){
@@ -208,7 +208,7 @@ final class Arena implements Listener {
     private void hud() {
         if(sidebar==null)return;
         List<String> lines=new ArrayList<>();
-        lines.add("<gray>Manche : <white>"+round+"/"+bestOf+"</white> <gray>(<light_purple>"+roundWins[1]+"</light_purple> - <gold>"+roundWins[0]+"</gold>)");
+        if(rounds())lines.add("<gray>Manche : <white>"+round+"/"+bestOf+"</white> <gray>(<light_purple>"+roundWins[1]+"</light_purple> - <gold>"+roundWins[0]+"</gold>)");
         if(state.equals("running"))lines.add("<gray>Temps : <white>"+Text.clock(elapsed));
         else if(state.equals("countdown"))lines.add("<gray>Départ dans <yellow>"+(countdown+1)+" s");
         else if(state.equals("waiting"))lines.add("<gray>Joueurs : <yellow>"+sides.keySet().stream().filter(id->Bukkit.getPlayer(id)!=null).count()+"/"+sides.size());
@@ -231,7 +231,7 @@ final class Arena implements Listener {
             Integer side=sides.get(p.getUniqueId());if(side==null)continue;
             int[] s=stats.get(p.getUniqueId());boolean out=eliminated.contains(p.getUniqueId());
             p.playerListName(Text.mm((out?"<dark_gray><st>":"<"+Text.sideColor(side)+">")+p.getName()+(out?"</st></dark_gray>":"</"+Text.sideColor(side)+">")+" <gray>"+s[0]+"⚔"));
-            p.sendPlayerListHeaderAndFooter(Text.mm("\n<gold><bold>RUSH MDT</bold></gold> <yellow>"+mode+" BO"+bestOf+"</yellow> <dark_gray>•</dark_gray> <white>"+map.name+"</white>\n"),
+            p.sendPlayerListHeaderAndFooter(Text.mm("\n<gold><bold>RUSH MDT</bold></gold> <yellow>"+mode+(rounds()?" BO"+bestOf:"")+"</yellow> <dark_gray>•</dark_gray> <white>"+map.name+"</white>\n"),
                 Text.mm("\n<gray>Kills :</gray> <yellow>"+s[0]+"</yellow> <dark_gray>|</dark_gray> <gray>Morts :</gray> <red>"+s[1]+"</red> <dark_gray>|</dark_gray> <gray>Lits :</gray> <aqua>"+s[2]
                     +"</aqua>\n<gray>Ping :</gray> <white>"+p.getPing()+" ms</white>\n"));
         }
@@ -609,7 +609,7 @@ final class Arena implements Listener {
         if(lost[0]&&lost[1]){abort("draw");return;}
         int winner=lost[0]?1:0;roundWins[winner]++;
         boolean deserted=sides.entrySet().stream().noneMatch(e->e.getValue()==1-winner&&member(e.getKey()));
-        plugin.event("round_finished",Map.of("round",round,"winner",winner,"score",List.of(roundWins[0],roundWins[1]),"seconds",elapsed),false);
+        if(rounds())plugin.event("round_finished",Map.of("round",round,"winner",winner,"score",List.of(roundWins[0],roundWins[1]),"seconds",elapsed),false);
         if(roundWins[winner]>=bestOf/2+1||deserted){finish(winner);return;}
         state="round_end";roundEnd=Math.max(1,value("round_end_seconds"));
         broadcast("<gold><bold>Manche "+round+" pour l’équipe</bold></gold> "+Text.side(winner)+" <gray>— score</gray> <light_purple>"+roundWins[1]+"</light_purple> <gray>-</gray> <gold>"+roundWins[0]+"</gold>");
@@ -617,6 +617,8 @@ final class Arena implements Listener {
             Text.title(p,side==winner?"<gold><bold>MANCHE GAGNÉE":"<red><bold>MANCHE PERDUE","<light_purple>"+roundWins[1]+"</light_purple> <gray>-</gray> <gold>"+roundWins[0],5,60,10);}
     }
     /** Back to the initial map: placed blocks, loose entities, beds, health, inventories and timers. */
+    /** A best of 1 is a plain game: no round number, score or round events anywhere. */
+    private boolean rounds(){return bestOf>1;}
     private void resetRound() {
         round++;
         for(String k:placed){String[] c=k.split(":");plugin.world.getBlockAt(Integer.parseInt(c[0]),Integer.parseInt(c[1]),Integer.parseInt(c[2])).setType(Material.AIR,false);}
@@ -640,7 +642,7 @@ final class Arena implements Listener {
         state="finished";
         result=new JsonObject();result.addProperty("match",plugin.config.get("id").getAsString());result.addProperty("winner",winner);
         JsonObject scores=new JsonObject();stats.forEach((id,s)->{JsonObject score=new JsonObject();score.addProperty("kills",s[0]);score.addProperty("deaths",s[1]);score.addProperty("beds",s[2]);scores.add(id.toString(),score);});result.add("stats",scores);
-        broadcast("<gold><bold>Victoire de l’équipe</bold></gold> "+Text.side(winner)+" <gold><bold>!</bold></gold> <gray>("+roundWins[winner]+" - "+roundWins[1-winner]+") Retour au lobby dans quelques secondes.</gray>");
+        broadcast("<gold><bold>Victoire de l’équipe</bold></gold> "+Text.side(winner)+" <gold><bold>!</bold></gold> <gray>"+(rounds()?"("+roundWins[winner]+" - "+roundWins[1-winner]+") ":"")+"Retour au lobby dans quelques secondes.</gray>");
         for(Player p:Bukkit.getOnlinePlayers()) {
             Integer side=sides.get(p.getUniqueId());if(side==null)continue;
             if(side==winner){Text.title(p,"<gold><bold>VICTOIRE !","<gray>Bien joué",5,70,15);Text.sound(p,Sound.UI_TOAST_CHALLENGE_COMPLETE,1f);}
