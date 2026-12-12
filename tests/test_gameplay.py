@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
-from orchestrator.maps import Maps, CLASSIC, sanitize, problems
+from orchestrator.maps import Maps, CLASSIC, sanitize, problems, upgrade, island_of
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -20,28 +20,23 @@ class GameplayTests(unittest.TestCase):
             subprocess.run(['javac','-d',out,str(ROOT/'plugins/paper/src/main/java/fr/rush/paper/CombatPhysics.java'),str(ROOT/'tests/java/CombatPhysicsCheck.java')],check=True,capture_output=True)
             subprocess.run(['java','-cp',out,'fr.rush.paper.CombatPhysicsCheck'],check=True,capture_output=True)
 
-    def test_legacy_map_migration_preserves_admin_choices(self):
+    def test_typed_generators_merge_into_one_per_island(self):
+        # Before the single generator kind: four typed generators per base, two at the mid.
         with tempfile.TemporaryDirectory() as out:
             maps=Maps(out);old=copy.deepcopy(CLASSIC)
-            old['generators']=[g for g in old['generators'] if g['type']!='diamant']
+            old['generators']=[{'x':base+dx,'y':65.5,'z':0.5,'type':kind,'side':side} for side,base in enumerate((-32,32))
+                               for dx,kind in ((-3.5,'diamant'),(0.5,'bronze'),(2.5,'fer'),(-1.5,'or'))]
+            old['generators']+=[{'x':0.5,'y':65.5,'z':0.5,'type':'or'},{'x':2.5,'y':65.5,'z':0.5,'type':'fer','period':15}]
             old['enabled']=False;old['modes']=['2v2'];maps._write('classic',old)
             updated=Maps(out).load('classic')
-            self.assertEqual(len(updated['generators']),10)
+            self.assertEqual(updated['generators'],CLASSIC['generators'])  # At each bronze, plus one at the mid.
             self.assertFalse(updated['enabled']);self.assertEqual(updated['modes'],['2v2'])
-            self.assertEqual(Maps(out).load('classic'),updated)
-            old['spawns'][0][0]=20;maps._write('classic',old)
-            self.assertEqual(Maps(out).load('classic'),old)
+            self.assertEqual(upgrade(copy.deepcopy(updated)),updated)  # Idempotent.
 
-    def test_saved_map_is_not_migrated(self):
-        with tempfile.TemporaryDirectory() as out:
-            maps=Maps(out);old=copy.deepcopy(CLASSIC)
-            old['generators']=[g for g in old['generators'] if g['type']!='diamant']
-            maps._write('classic',old);(Path(out)/'classic/world/region').mkdir(parents=True)
-            self.assertEqual(Maps(out).load('classic'),old)
-
-    def test_diamond_editor_roundtrip(self):
+    def test_editor_roundtrip(self):
         saved=sanitize('test',copy.deepcopy(CLASSIC))
         self.assertEqual(saved['generators'],CLASSIC['generators'])
+        self.assertTrue(all(g['type']=='tout' for g in saved['generators']))
 
     def test_partial_gameplay_override_keeps_other_rules(self):
         from orchestrator.cli import read_settings
@@ -99,8 +94,6 @@ class MdtMapTests(unittest.TestCase):
             with self.assertRaises(ValueError):sanitize('x',data)
         data=copy.deepcopy(base);data['beds'].append(dict(data['beds'][0]))
         with self.assertRaises(ValueError):sanitize('x',data)  # Duplicate id.
-        data=copy.deepcopy(base);data['generators'][0]['period']=0.5
-        self.assertEqual(sanitize('x',data)['generators'][0]['period'],0.5)
 
 
     def test_mdt_rule_migration_preserves_custom_maps_and_rotation(self):
@@ -110,23 +103,24 @@ class MdtMapTests(unittest.TestCase):
             maps=Maps(out)
             maps._write('mdt',old|{'enabled':False,'modes':['2v2']})
             migrated=Maps(out).load('mdt')
-            self.assertEqual(migrated,new|{'enabled':False,'modes':['2v2']})
+            self.assertEqual(migrated,upgrade(new|{'enabled':False,'modes':['2v2']}))  # Loading merges typed generators.
             self.assertEqual(Maps(out).load('mdt'),migrated)
             customized=copy.deepcopy(old);customized['npcs'][0]['x']+=1
             maps._write('mdt',customized)
-            self.assertEqual(Maps(out).load('mdt'),customized)
+            self.assertEqual(Maps(out).load('mdt'),upgrade(copy.deepcopy(customized)))
 
-    def test_diamond_ownership_and_bridge_survive_editor_save(self):
-        m=json.loads((ROOT/'maps/mdt/map.json').read_text())
+    def test_mdt_one_generator_per_island_and_bridge_survive_editor_save(self):
+        m=upgrade(json.loads((ROOT/'maps/mdt/map.json').read_text()))
         saved=sanitize('mdt',m)
         self.assertEqual(saved['generators'],m['generators'])
         self.assertEqual(saved['build']['max_y'],saved['build']['bridge_y']+8)
-        diamonds=[g for g in saved['generators'] if g['type']=='diamant']
-        self.assertEqual([g['side'] for g in diamonds],[1,1,0,0])
-        self.assertTrue(all(g['period']==300 for g in diamonds))
-        for side in (-2,2):
-            bad=copy.deepcopy(m);bad['generators'][0]['side']=side
-            with self.assertRaises(ValueError):sanitize('mdt',bad)
+        self.assertTrue(all(g['type']=='tout' for g in saved['generators']))
+        islands=[island_of(m['beds'],g['x'],g['z']) for g in saved['generators']]
+        self.assertEqual(sorted(b['id'] for b in islands if b),sorted(b['id'] for b in m['beds']))  # One per island.
+        self.assertEqual(islands.count(None),1)  # The mid.
+        self.assertEqual(sorted(b['owner'] for b in islands if b and b['type']=='main'),[0,0,1,1])  # Diamonds + bed rewards.
+        bad=copy.deepcopy(m);bad['generators'][0]['type']='emeraude'
+        with self.assertRaises(ValueError):sanitize('mdt',bad)
 
     def test_four_specialists_on_each_bed_island(self):
         m=json.loads((ROOT/'maps/mdt/map.json').read_text())

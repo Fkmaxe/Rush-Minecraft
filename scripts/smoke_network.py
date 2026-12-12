@@ -168,7 +168,7 @@ def main():
         wait_for(lambda:processes.status(editor_id)=='ready',label='editor ready')
         wait_for(lambda:chat_seen('RushBotA','Éditeur de'),timeout=30,label='editor transfer')
         time.sleep(1)
-        exchange('chat',message='/map gen or');time.sleep(0.5)
+        exchange('chat',message='/map gen');time.sleep(0.5)
         exchange('chat',message='/map pnj armes bleu');time.sleep(0.5)
         exchange('chat',message='/map save')
         def saved():
@@ -179,7 +179,7 @@ def main():
         except AssertionError:
             drain();print('Editor chat:',[e['message'] for e in events if e.get('event')=='chat' and e.get('name')=='RushBotA' and 'sélectionné' not in e['message']][-12:],flush=True)
             shutil.copy(root/'runtime/servers'/editor_id/'console.log',root/'editor-console.log');shutil.copytree(root/'runtime/servers'/editor_id/'plugins/Rush',root/'editor-rush',symlinks=True);print('Editor console kept in',root/'editor-console.log',flush=True);raise
-        assert len(saved_map['generators'])==11 and len(saved_map['npcs'])==9,(len(saved_map['generators']),len(saved_map['npcs']))
+        assert len(saved_map['generators'])==4 and len(saved_map['npcs'])==9,(len(saved_map['generators']),len(saved_map['npcs']))
         regions=list((root/'runtime/maps/arene/world/region').glob('*.mca'))
         # Region files are written in 4 KiB sectors: any other size means a copy taken mid-write.
         assert regions and all(r.stat().st_size%4096==0 for r in regions),[(r.name,r.stat().st_size) for r in regions]

@@ -307,18 +307,21 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     assert last('bed_destroyed', bed=enemy[-1]['id'])['max_health'] == 20 + rules['heart_bonus_cap']
     # All periods, including the first diamond at 3 minutes, use the actual default rules.
     wait_for(lambda: any(e['event'] == 'resource_spawn' and e['material'] == 'DIAMOND' for e in events()), timeout=190, label='first team diamond at 3 minutes')
-    periods = {(g['x'], g['y'], g['z']): g['period'] for g in mdt['generators']}
-    diamonds = {(g['x'], g['y'], g['z']) for g in mdt['generators'] if g['type'] == 'diamant'}
+    from orchestrator.maps import upgrade, island_of
+    merged = upgrade(json.loads(json.dumps(mdt)))
+    places = {(g['x'], g['y'], g['z']) for g in merged['generators']}
+    diamonds = {(g['x'], g['y'], g['z']) for g in merged['generators']
+                if (bed := island_of(merged['beds'], g['x'], g['z'])) and bed['type'] == 'main'}
+    firsts = {'BRICK': 1, 'IRON_INGOT': 15, 'GOLD_INGOT': 60, 'DIAMOND': 180}
     spawns = {}
     for e in events():
         if e['event'] == 'round_reset': break
-        if e['event'] == 'resource_spawn': spawns.setdefault(tuple(e['at']), []).append(e['elapsed_seconds'])
-    assert len(spawns) == len(periods), (len(spawns), len(periods))
-    for where, times in spawns.items():
-        first = 180 if where in diamonds else periods[where]
-        assert abs(times[0] - first) < .01, (where, first, times[:4])
-    assert all(e['elapsed_seconds'] >= 180 and tuple(e['at']) in diamonds for e in events() if e['event'] == 'resource_spawn' and e['material'] == 'DIAMOND')
-    print('PASS generators 1/15/60 s; diamonds exclusively at team bases, first at 180 s', flush=True)
+        if e['event'] == 'resource_spawn': spawns.setdefault((tuple(e['at']), e['material']), []).append(e['elapsed_seconds'])
+    assert {where for where, _ in spawns} == places, (len(spawns), len(places))
+    for (where, material), times in spawns.items():
+        assert abs(times[0] - firsts[material]) < .01, (where, material, times[:4])
+    assert all(tuple(e['at']) in diamonds for e in events() if e['event'] == 'resource_spawn' and e['material'] == 'DIAMOND')
+    print('PASS one generator kind 1/15/60 s; diamonds only on spawn islands, first at 180 s', flush=True)
     wait_for(lambda: time.monotonic() - emerald_at > 62, timeout=70, label='loot age')
     assert any(e['event'] == 'item_expired' and e['material'] == 'EMERALD' for e in events()), 'ground loot did not expire'
     print('PASS ground loot expires after 60 s', flush=True)
@@ -353,7 +356,10 @@ def check_bed_rewards(exchange, console, events, core, mid, wait_for):
     mdt = json.loads((ROOT / 'maps/mdt/map.json').read_text())
     uid = core.target('RushBotA')
     side = next(i for i, t in enumerate(core.active[mid]['teams']) if uid in t)
-    bases = [g for g in mdt['generators'] if g['type'] == 'bronze' and g['side'] == side]
+    from orchestrator.maps import upgrade, island_of
+    merged = upgrade(json.loads(json.dumps(mdt)))
+    bases = [g for g in merged['generators']
+             if (bed := island_of(merged['beds'], g['x'], g['z'])) and bed['type'] == 'main' and bed['owner'] == side]
     assert len(bases) == 2
     console('give RushBotA minecraft:flint_and_steel')
     for number, bed in enumerate((b for b in mdt['beds'] if b['type'] != 'main'), 1):

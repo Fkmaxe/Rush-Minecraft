@@ -7,8 +7,9 @@ Built-in maps shipped in the repository (maps/<name>/) are installed once when m
 Rush MDT: a map holds up to 16 beds, one per island. A bed is either the "main" spawn island of a
 team (owner 0 orange, 1 pink: start and respawn point) or a normal "island" (owner -1, destructible
 by both teams). Older maps may still say "flank" or "rear": they behave like "island".
-NPC shops serve both teams. A "tout" generator (one above each ender chest) drops every resource;
-diamonds and the extra bed rewards only on the spawn islands.
+NPC shops serve both teams. There is one kind of generator ("tout", one above each ender chest): it
+drops bronze, iron and gold; on a spawn island it also drops diamonds and receives the extra bed
+rewards. Typed generators of older maps are merged into one generator per island when loaded.
 """
 from __future__ import annotations
 
@@ -24,7 +25,9 @@ NAME = re.compile(r'[a-z0-9_-]{1,24}')
 MODES = ('1v1', '2v2', '3v3', '4v4')
 SHOPS = ('blocs', 'armes', 'armures', 'equipement')
 NPC_SHOPS = SHOPS + ('tout',)
-GENERATORS = ('bronze', 'fer', 'or', 'diamant', 'tout')
+GENERATORS = ('tout',)
+LEGACY_GENERATORS = ('bronze', 'fer', 'or', 'diamant')  # Older maps: merged on load.
+ISLAND_RADIUS = 24  # Same as GameMap.ISLAND_RADIUS in the plugin.
 FACINGS = ('north', 'south', 'east', 'west')
 BED_TYPES = ('main', 'island', 'flank', 'rear')
 LAYOUTS = ('classic', 'empty')
@@ -43,16 +46,12 @@ def _classic():
     for side, base in enumerate((-32, 32)):
         for i, shop in enumerate(SHOPS):
             npcs.append({'x': base - 4.5 + i * 3, 'y': 65.0, 'z': 6.5, 'yaw': 180.0, 'shop': shop, 'side': side})
-        generators += [{'x': base + 0.5, 'y': 65.5, 'z': 0.5, 'type': 'bronze', 'side': side},
-                       {'x': base + 2.5, 'y': 65.5, 'z': 0.5, 'type': 'fer', 'side': side},
-                       {'x': base - 1.5, 'y': 65.5, 'z': 0.5, 'type': 'or', 'side': side},
-                       {'x': base - 3.5, 'y': 65.5, 'z': 0.5, 'type': 'diamant', 'side': side}]
+        generators.append({'x': base + 0.5, 'y': 65.5, 'z': 0.5, 'type': 'tout'})
     spawns = [[-31.5, 65.0, 3.5, -90.0, 0.0], [32.5, 65.0, 3.5, 90.0, 0.0]]
     for side, base in enumerate((-32, 32)):
         beds.append({'id': SIDES[side], 'type': 'main', 'owner': side, 'x': base, 'y': 65, 'z': -3,
                      'facing': 'north', 'spawn': list(spawns[side])})
-    generators.append({'x': 0.5, 'y': 65.5, 'z': 0.5, 'type': 'or'})
-    generators.append({'x': 2.5, 'y': 65.5, 'z': 0.5, 'type': 'fer'})
+    generators.append({'x': 0.5, 'y': 65.5, 'z': 0.5, 'type': 'tout'})
     return {'name': 'classic', 'modes': list(MODES), 'enabled': True, 'layout': 'classic',
             'spawns': spawns, 'beds': beds, 'npcs': npcs, 'generators': generators,
             'build': {'min_y': 60, 'max_y': 72, 'bridge_y': 64}, 'void_y': 40, 'border': {'x': 0.0, 'z': 0.0, 'size': 180.0}}
@@ -67,13 +66,44 @@ def empty(name):
             'void_y': -10, 'border': {'x': 0.0, 'z': 0.0, 'size': 300.0}}
 
 
+def island_of(beds, x, z):
+    """Bed of the island holding a position: the nearest one within ISLAND_RADIUS, else None."""
+    best, best_distance = None, ISLAND_RADIUS ** 2
+    for bed in beds:
+        distance = (x - bed['x'] - 0.5) ** 2 + (z - bed['z'] - 0.5) ** 2
+        if distance <= best_distance:
+            best, best_distance = bed, distance
+    return best
+
+
+def merge_generators(generators, beds):
+    """Single generator kind. Typed generators of older maps become one "tout" generator per island
+    (per group of generators less than 6 blocks apart off the islands), at the bronze one if any."""
+    out, groups = [], []
+    for g in generators:
+        if g['type'] == 'tout':
+            out.append({'x': g['x'], 'y': g['y'], 'z': g['z'], 'type': 'tout'})
+            continue
+        bed = island_of(beds, g['x'], g['z'])
+        group = next((gr for gr in groups if gr['bed'] is bed and
+                      (bed is not None or math.hypot(gr['x'] - g['x'], gr['z'] - g['z']) <= 6)), None)
+        if group is None:
+            group = {'bed': bed, 'x': g['x'], 'y': g['y'], 'z': g['z'], 'bronze': False}
+            groups.append(group)
+        if g['type'] == 'bronze' and not group['bronze']:
+            group.update(x=g['x'], y=g['y'], z=g['z'], bronze=True)
+    return out + [{'x': gr['x'], 'y': gr['y'], 'z': gr['z'], 'type': 'tout'} for gr in groups]
+
+
 def upgrade(m):
-    """Maps saved before MDT had exactly one [x, y, z, facing] bed per team: make them main beds."""
+    """Maps saved before MDT had exactly one [x, y, z, facing] bed per team: make them main beds.
+    Typed generators (before the single generator kind) are merged, one per island."""
     beds = m.get('beds')
     if isinstance(beds, list) and len(beds) == 2 and all(b is None or isinstance(b, list) for b in beds):
         m['beds'] = [{'id': SIDES[side], 'type': 'main', 'owner': side, 'x': bed[0], 'y': bed[1], 'z': bed[2],
                       'facing': bed[3], 'spawn': m['spawns'][side]}
                      for side, bed in enumerate(beds) if bed is not None]
+    m['generators'] = merge_generators(m.get('generators', []), m.get('beds', []))
     m['modes'] = [mode for mode in MODES if mode in m.get('modes', [])] or list(MODES)
     return m
 
@@ -84,8 +114,8 @@ def problems(m):
     for side in range(2):
         if not any(b['type'] == 'main' and b['owner'] == side for b in m['beds']):
             issues.append(f'lit de spawn {SIDE_LABELS[side]} manquant')
-    if not any(g['type'] in ('bronze', 'tout') for g in m['generators']):
-        issues.append('aucun générateur de bronze')
+    if not m['generators']:
+        issues.append('aucun générateur')
     return issues
 
 
@@ -121,17 +151,12 @@ def sanitize(name, data):
         if npc.get('shop') not in NPC_SHOPS or npc.get('side') not in (-1, 0, 1):
             raise ValueError('PNJ invalide')
         out['npcs'].append({k: _number(npc[k]) for k in ('x', 'y', 'z', 'yaw')} | {'shop': npc['shop'], 'side': npc['side']})
+    generators = []
     for gen in data.get('generators', [])[:MAX_ENTRIES]:
-        if gen.get('type') not in GENERATORS:
+        if not isinstance(gen, dict) or gen.get('type') not in GENERATORS + LEGACY_GENERATORS:
             raise ValueError('Générateur invalide')
-        entry = {k: _number(gen[k]) for k in ('x', 'y', 'z')} | {'type': gen['type']}
-        if gen.get('side', -1) not in (-1, 0, 1):
-            raise ValueError('Équipe du générateur invalide')
-        if 'side' in gen:
-            entry['side'] = gen['side']
-        if gen.get('period') is not None:
-            entry['period'] = _number(gen['period'], 0.25, 3600)
-        out['generators'].append(entry)
+        generators.append({k: _number(gen[k]) for k in ('x', 'y', 'z')} | {'type': gen['type']})
+    out['generators'] = merge_generators(generators, out['beds'])
     build = data.get('build', {})
     out['build'] = {'min_y': int(_number(build.get('min_y'), -64, 320)), 'max_y': int(_number(build.get('max_y'), -64, 320))}
     if 'bridge_y' in build:
@@ -162,15 +187,6 @@ class Maps:
         self.dir.mkdir(parents=True, exist_ok=True)
         if not (self.dir / 'classic' / 'map.json').exists():
             self._write('classic', CLASSIC)
-        else:
-            # Upgrade only the untouched generated geometry; never edit a saved/custom world.
-            current = self.load('classic')
-            legacy = copy.deepcopy(CLASSIC)
-            legacy['generators'] = [g for g in legacy['generators'] if g['type'] != 'diamant']
-            if (not self.world('classic') and
-                    all(current.get(k) == v for k, v in legacy.items() if k not in ('enabled', 'modes'))):
-                current['generators'] = copy.deepcopy(CLASSIC['generators'])
-                self._write('classic', current)
         self.install_builtin()
 
     def install_builtin(self, source=BUILTIN):

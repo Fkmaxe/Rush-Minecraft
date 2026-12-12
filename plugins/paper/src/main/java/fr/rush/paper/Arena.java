@@ -172,11 +172,10 @@ final class Arena implements Listener {
         if(!state.equals("running"))return;
         generatorTicks+=5;
         for(GameMap.Gen gen:map.generators) {
-            if(gen.type.equals("diamant")&&map.spawnTeam(gen)<0)continue; // Diamonds only on spawn islands.
             Map<String,Integer> counters=genTicks.computeIfAbsent(gen,g->new HashMap<>());
-            for(String type:map.resources(gen)) {
+            for(String type:map.resources(gen)) { // Diamonds only on spawn islands.
                 int ticks=counters.merge(type,5,Integer::sum);
-                int period=gen.type.equals("tout")?Math.max(5,plugin.items.period(type)*20):plugin.items.periodTicks(gen);
+                int period=Math.max(5,plugin.items.period(type)*20);
                 int first=type.equals("diamant")?value("diamond_first_spawn_seconds")*20:period;
                 if(RushRules.generatorDue(ticks,first,period))resource(new Location(plugin.world,gen.x,gen.y,gen.z),GameMap.generatorItem(type));
             }
@@ -397,7 +396,7 @@ final class Arena implements Listener {
         JsonObject rewards=plugin.items.rules.getAsJsonObject("extra_bed_rewards");
         if(rewards.size()==0)return;
         // Special drops land on the generators of the team's spawn island(s).
-        List<Location> points=map.generators.stream().filter(g->map.spawnTeam(g)==team&&map.resources(g).contains("bronze"))
+        List<Location> points=map.generators.stream().filter(g->map.spawnTeam(g)==team)
             .map(g->new Location(plugin.world,g.x,g.y,g.z)).toList();
         if(points.isEmpty())points=List.of(spawn(team).add(0,0.5,0));
         for(var reward:rewards.entrySet())for(int i=0;i<points.size();i++) {

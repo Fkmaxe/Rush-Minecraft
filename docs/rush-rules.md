@@ -25,7 +25,7 @@ Le feu est désactivé : le briquet sert à allumer les TNT, sans poser de feu. 
 
 Chaque lit détruit donne **2 cœurs permanents supplémentaires à l’équipe**, jusqu’à **4 cœurs supplémentaires maximum** : 10 → 12 → 14 cœurs. Ils persistent à travers les morts, puis sont remis à zéro à la manche suivante. Les réglages utilisent les points de vie : `heart_bonus: 4`, `heart_bonus_cap: 8`.
 
-À partir du troisième lit détruit par l’équipe, chaque nouveau lit intermédiaire détruit offre **8 TNT au total à l’équipe**, en plus du plafond de cœurs déjà atteint. Réglage actif : `extra_bed_rewards: {"TNT": 8}`. Les TNT sont réparties entre les générateurs de bronze de ses îles de spawn : **4 TNT sur chacune des deux bases** de la carte MDT, toutes sur l’unique île de spawn d’une carte faite avec l’éditeur. Si l’équipe n’a aucun générateur de bronze sur une île de spawn, les 8 TNT apparaissent à son spawn initial.
+À partir du troisième lit détruit par l’équipe, chaque nouveau lit intermédiaire détruit offre **8 TNT au total à l’équipe**, en plus du plafond de cœurs déjà atteint. Réglage actif : `extra_bed_rewards: {"TNT": 8}`. Les TNT sont réparties entre les générateurs de ses îles de spawn : **4 TNT sur chacune des deux bases** de la carte MDT, toutes sur l’unique île de spawn d’une carte faite avec l’éditeur. Si l’équipe n’a aucun générateur sur une île de spawn, les 8 TNT apparaissent à son spawn initial.
 
 Le message affiché est :
 
@@ -98,11 +98,11 @@ Le catalogue contient **16 offres**, dont les deux prix de TNT. Un plastron obte
 | Bronze | 1 seconde | Après 1 seconde |
 | Argent / fer | 15 secondes | Après 15 secondes |
 | Or | 1 minute | Après 1 minute |
-| Diamant | 5 minutes | Premier à 3 minutes, uniquement sur les îles des équipes |
+| Diamant | 5 minutes | Premier à 3 minutes, uniquement sur les îles de spawn |
 
-Interprétation retenue pour le diamant : **3:00, 8:00, 13:00…** depuis le début de la manche. Les compteurs repartent de zéro entre les manches. Les bases MDT disposent des quatre ressources ; les îles intermédiaires et le mid ont du fer et aucun diamant.
+Interprétation retenue pour le diamant : **3:00, 8:00, 13:00…** depuis le début de la manche. Les compteurs repartent de zéro entre les manches. Il n’existe qu’**un seul type de générateur** (depuis le 12 décembre 2026) : chacun produit bronze, fer et or à ces cadences. Ceux des îles de spawn produisent en plus le diamant et reçoivent les bonus liés aux lits. Sur MDT, chaque île et le mid ont donc bronze, fer et or ; seules les bases ont le diamant.
 
-Depuis le 12 décembre 2026, l’éditeur place un générateur `tout` au-dessus de chaque ender chest : il produit bronze, fer et or à leurs cadences, et le diamant seulement sur une île de spawn (île du lit de spawn le plus proche, à moins de 24 blocs). Les générateurs typés des anciennes cartes restent valides : un diamant produit s’il a une équipe (`side: 0` ou `1`) ou s’il est sur une île de spawn. Les périodes de la carte MDT sont mises à jour ; les périodes explicitement configurées sur des cartes personnalisées restent prioritaires.
+L’éditeur place un générateur au-dessus de chaque ender chest. Un générateur appartient à l’île du lit le plus proche, à moins de 24 blocs ; il est « de spawn » si ce lit est un lit de spawn. Les générateurs typés des anciennes cartes (dont `maps/mdt/map.json`) sont fusionnés au chargement : un seul par île, à l’emplacement du bronze, et un par groupe hors des îles. Les cadences par générateur n’existent plus : seules celles de `generator_seconds` comptent.
 
 ## Réglages du projet conservés
 

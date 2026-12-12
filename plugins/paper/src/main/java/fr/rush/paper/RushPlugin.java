@@ -188,7 +188,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
             case "leaderboard" -> List.of("global","1v1","2v2","3v3","4v4");
             case "kick","ban","unban","mute","unmute","warn","freeze","history","report","invsee","goto" -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
             case "spec" -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
-            case "map" -> editor!=null?List.of("spawn","lit","tp","pnj","gen","bordure","hauteur","vide","info","save","quitter")
+            case "map" -> editor!=null?List.of("spawn","lit","tp","ile","pnj","gen","bordure","hauteur","vide","info","save","quitter")
                 :List.of("list","create","edit","enable","disable","modes","delete");
             default -> List.of();
         };
