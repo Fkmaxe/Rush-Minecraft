@@ -121,7 +121,10 @@ public final class RushPlugin extends JavaPlugin implements Listener {
             +"<click:run_command:'/leaderboard'><hover:show_text:\"<gray>Top 10 global\"><yellow><bold>[Classement]</bold></yellow></hover></click>");
     }
     @EventHandler public void quit(PlayerQuitEvent e) { e.quitMessage(null); if(lobby())hud.quit(e.getPlayer()); }
-    @EventHandler public void hunger(FoodLevelChangeEvent e) { e.setCancelled(true); }
+    /** Hunger only applies to players taking part in a running game; the Tavernier sells steaks. */
+    @EventHandler public void hunger(FoodLevelChangeEvent e) {
+        if(arena==null || !(e.getEntity() instanceof Player p) || !arena.playing(p)) e.setCancelled(true);
+    }
     @EventHandler public void lobbyDamage(EntityDamageEvent e) { if((lobby()||editor!=null) && e.getEntity() instanceof Player) e.setCancelled(true); }
     @EventHandler public void lobbyBreak(BlockBreakEvent e) { if(lobby())e.setCancelled(true); }
     @EventHandler public void lobbyPlace(BlockPlaceEvent e) { if(lobby())e.setCancelled(true); }
@@ -188,7 +191,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
             case "leaderboard" -> List.of("global","1v1","2v2","3v3","4v4");
             case "kick","ban","unban","mute","unmute","warn","freeze","history","report","invsee","goto" -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
             case "spec" -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
-            case "map" -> editor!=null?List.of("spawn","lit","tp","pnj","gen","bordure","hauteur","vide","info","save","quitter")
+            case "map" -> editor!=null?List.of("spawn","lit","tp","ile","pnj","gen","bordure","hauteur","vide","info","save","quitter")
                 :List.of("list","create","edit","enable","disable","modes","delete");
             default -> List.of();
         };

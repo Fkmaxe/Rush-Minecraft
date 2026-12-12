@@ -26,7 +26,7 @@
   ],
   "beds": [
     {
-      "id": "bleu_1",
+      "id": "spawn_rose",
       "type": "main",
       "owner": 1,
       "x": 992,
@@ -42,9 +42,9 @@
       ]
     },
     {
-      "id": "bleu_2",
-      "type": "main",
-      "owner": 1,
+      "id": "ile_1",
+      "type": "island",
+      "owner": -1,
       "x": 1056,
       "y": 64,
       "z": 935,
@@ -58,7 +58,7 @@
       ]
     },
     {
-      "id": "rouge_1",
+      "id": "spawn_orange",
       "type": "main",
       "owner": 0,
       "x": 935,
@@ -74,9 +74,9 @@
       ]
     },
     {
-      "id": "rouge_2",
-      "type": "main",
-      "owner": 0,
+      "id": "ile_6",
+      "type": "island",
+      "owner": -1,
       "x": 935,
       "y": 64,
       "z": 1056,
@@ -90,8 +90,8 @@
       ]
     },
     {
-      "id": "arriere_bleu",
-      "type": "rear",
+      "id": "ile_2",
+      "type": "island",
       "owner": -1,
       "x": 1113,
       "y": 64,
@@ -106,8 +106,8 @@
       ]
     },
     {
-      "id": "arriere_rouge",
-      "type": "rear",
+      "id": "ile_5",
+      "type": "island",
       "owner": -1,
       "x": 992,
       "y": 64,
@@ -122,8 +122,8 @@
       ]
     },
     {
-      "id": "flanc_est",
-      "type": "flank",
+      "id": "ile_3",
+      "type": "island",
       "owner": -1,
       "x": 1113,
       "y": 64,
@@ -138,8 +138,8 @@
       ]
     },
     {
-      "id": "flanc_sud",
-      "type": "flank",
+      "id": "ile_4",
+      "type": "island",
       "owner": -1,
       "x": 1056,
       "y": 64,
@@ -169,7 +169,7 @@
       "z": 933.5,
       "yaw": 0.0,
       "shop": "tout",
-      "side": 1
+      "side": -1
     },
     {
       "x": 933.5,
@@ -185,7 +185,7 @@
       "z": 1059.5,
       "yaw": -90.0,
       "shop": "tout",
-      "side": 0
+      "side": -1
     },
     {
       "x": 1115.5,
@@ -265,7 +265,7 @@
       "z": 936.5,
       "yaw": 270.0,
       "shop": "armures",
-      "side": 1
+      "side": -1
     },
     {
       "x": 1051.5,
@@ -273,7 +273,7 @@
       "z": 930.5,
       "yaw": 270.0,
       "shop": "blocs",
-      "side": 1
+      "side": -1
     },
     {
       "x": 1061.5,
@@ -281,7 +281,7 @@
       "z": 930.5,
       "yaw": 90.0,
       "shop": "armes",
-      "side": 1
+      "side": -1
     },
     {
       "x": 1061.5,
@@ -289,7 +289,7 @@
       "z": 936.5,
       "yaw": 90.0,
       "shop": "equipement",
-      "side": 1
+      "side": -1
     },
     {
       "x": 936.5,
@@ -329,7 +329,7 @@
       "z": 1061.5,
       "yaw": 180.0,
       "shop": "armures",
-      "side": 0
+      "side": -1
     },
     {
       "x": 930.5,
@@ -337,7 +337,7 @@
       "z": 1061.5,
       "yaw": 180.0,
       "shop": "blocs",
-      "side": 0
+      "side": -1
     },
     {
       "x": 930.5,
@@ -345,7 +345,7 @@
       "z": 1051.5,
       "yaw": 0.0,
       "shop": "armes",
-      "side": 0
+      "side": -1
     },
     {
       "x": 936.5,
@@ -353,7 +353,7 @@
       "z": 1051.5,
       "yaw": 0.0,
       "shop": "equipement",
-      "side": 0
+      "side": -1
     },
     {
       "x": 1112.5,

@@ -54,7 +54,7 @@ final class RushItems implements Listener {
         }
         for(String category:GameMap.SHOPS)if(parsed.stream().filter(o->o.category.equals(category)).count()>14)throw new IllegalArgumentException("14 articles maximum par catégorie : "+category);
         if(seconds("sudden_death_seconds")<1||seconds("time_limit_seconds")<=seconds("sudden_death_seconds"))throw new IllegalArgumentException("La fin doit suivre la mort subite");
-        for(String type:GameMap.GENERATORS)period(type);
+        for(String type:GameMap.RESOURCES)period(type);
         int bestOf=seconds("best_of");
         if(bestOf<1||bestOf>5||bestOf%2==0)throw new IllegalArgumentException("best_of : 1, 3 ou 5");
         for(String key:List.of("max_tnt_per_team","max_pearls_per_life","heart_bonus","heart_bonus_cap","round_end_seconds","diamond_first_spawn_seconds","starter_blocks","starter_feather_falling","first_spawn_feather_falling"))if(seconds(key)<0)throw new IllegalArgumentException("Règle invalide : "+key);
@@ -72,10 +72,7 @@ final class RushItems implements Listener {
     }
     int seconds(String key){return rules.get(key).getAsInt();}
     boolean enabled(String key){return rules.get(key).getAsBoolean();}
-    int period(String type){return rules.getAsJsonObject("generator_seconds").get(type).getAsInt();}
-    /** Generator period in ticks: its own map value (sub-second allowed) or the default of its type. */
-    int periodTicks(GameMap.Gen gen){return Math.max(5,(int)Math.round((gen.period>0?gen.period:period(gen.type))*20));}
-    /** Offers locked by the MDT rules (obsidian, bow, pearls, knockback) are neither shown nor sold. */
+    int period(String type){return rules.getAsJsonObject("generator_seconds").get(type).getAsInt();}    /** Offers locked by the MDT rules (obsidian, bow, pearls, knockback) are neither shown nor sold. */
     boolean available(Offer offer) {
         if(offer.definition.has("requires")){String rule=offer.definition.get("requires").getAsString();
             if(rule.startsWith("max_")?seconds(rule)<=0:!enabled(rule))return false;}

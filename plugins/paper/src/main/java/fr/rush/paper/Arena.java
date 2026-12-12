@@ -46,7 +46,8 @@ final class Arena implements Listener {
     private final List<BedState> beds=new ArrayList<>();
     private final Set<UUID> forfeited=new HashSet<>();
     private final Map<UUID,Integer> pearls=new HashMap<>();
-    private final Map<GameMap.Gen,Integer> genTicks=new HashMap<>();
+    /** Ticks per generator and resource: a "tout" generator keeps one schedule per resource. */
+    private final Map<GameMap.Gen,Map<String,Integer>> genTicks=new HashMap<>();
     private final Map<UUID,ArmorStand> tntLabels=new HashMap<>();
     private final double[] maxHealth={20,20};
     private final int[] roundWins={0,0};
@@ -91,7 +92,7 @@ final class Arena implements Listener {
             .min(Comparator.comparingDouble(b->GameMap.location(plugin.world,b.node.spawn).distanceSquared(spawn(side))))
             .map(b->GameMap.location(plugin.world,b.node.spawn)).orElse(null);
     }
-    private boolean playing(Player p){return state.equals("running")&&sides.containsKey(p.getUniqueId())&&!eliminated.contains(p.getUniqueId())&&p.getGameMode()==GameMode.SURVIVAL;}
+    boolean playing(Player p){return state.equals("running")&&sides.containsKey(p.getUniqueId())&&!eliminated.contains(p.getUniqueId())&&p.getGameMode()==GameMode.SURVIVAL;}
     private boolean shielded(Player p){return System.currentTimeMillis()<protectedUntil.getOrDefault(p.getUniqueId(),0L);}
     private String colored(UUID id){return "<"+Text.sideColor(sides.getOrDefault(id,0))+">"+name(id)+"</"+Text.sideColor(sides.getOrDefault(id,0))+">";}
     private String name(UUID id){Player p=Bukkit.getPlayer(id);return p!=null?p.getName():Optional.ofNullable(Bukkit.getOfflinePlayer(id).getName()).orElse("?");}
@@ -123,9 +124,9 @@ final class Arena implements Listener {
     }
     private void spawnNpc(GameMap.Npc npc) {
         Villager v=plugin.world.spawn(new Location(plugin.world,npc.x,npc.y,npc.z,(float)npc.yaw,0),Villager.class,villager->{
-            villager.setAI(false);villager.setInvulnerable(true);villager.setSilent(true);villager.setCollidable(false);villager.setPersistent(false);
+            villager.setAI(false);villager.setGravity(false);villager.setInvulnerable(true);villager.setSilent(true);villager.setCollidable(false);villager.setPersistent(false); // May stand half inside a block.
             villager.setProfession(profession(npc.shop));
-            villager.customName(Text.mm("<"+Text.sideColor(npc.side)+"><bold>"+GameMap.shopLabel(npc.shop)+"</bold></"+Text.sideColor(npc.side)+"> <gray>• "+(npc.side<0?"tous":"Boutique")));
+            villager.customName(Text.mm("<yellow><bold>"+GameMap.shopLabel(npc.shop)+"</bold></yellow> <gray>• Boutique"));
             villager.setCustomNameVisible(true);
         });
         npcEntities.put(v.getUniqueId(),npc);
@@ -171,10 +172,13 @@ final class Arena implements Listener {
         if(!state.equals("running"))return;
         generatorTicks+=5;
         for(GameMap.Gen gen:map.generators) {
-            if(gen.type.equals("diamant")&&gen.side<0)continue;
-            int ticks=genTicks.merge(gen,5,Integer::sum),period=plugin.items.periodTicks(gen);
-            int first=gen.type.equals("diamant")?value("diamond_first_spawn_seconds")*20:period;
-            if(RushRules.generatorDue(ticks,first,period))resource(new Location(plugin.world,gen.x,gen.y,gen.z),GameMap.generatorItem(gen.type));
+            Map<String,Integer> counters=genTicks.computeIfAbsent(gen,g->new HashMap<>());
+            for(String type:map.resources(gen)) { // Diamonds only on spawn islands.
+                int ticks=counters.merge(type,5,Integer::sum);
+                int period=Math.max(5,plugin.items.period(type)*20);
+                int first=type.equals("diamant")?value("diamond_first_spawn_seconds")*20:period;
+                if(RushRules.generatorDue(ticks,first,period))resource(new Location(plugin.world,gen.x,gen.y,gen.z),GameMap.generatorItem(type));
+            }
         }
     }
     private void resource(Location loc,Material type) {
@@ -244,7 +248,7 @@ final class Arena implements Listener {
         if(!playing(p))return false;
         int side=sides.get(p.getUniqueId());
         if(p.getLocation().distanceSquared(spawn(side))<144)return true;
-        for(GameMap.Npc npc:map.npcs)if((npc.side==side||npc.side<0)&&p.getLocation().distanceSquared(new Location(plugin.world,npc.x,npc.y,npc.z))<36)return true;
+        for(GameMap.Npc npc:map.npcs)if(p.getLocation().distanceSquared(new Location(plugin.world,npc.x,npc.y,npc.z))<36)return true; // Shops serve both teams.
         return false;
     }
 
@@ -308,7 +312,6 @@ final class Arena implements Listener {
         if(npc==null)return;
         e.setCancelled(true);Player p=e.getPlayer();
         if(!playing(p))return;
-        if(npc.side>=0&&npc.side!=sides.get(p.getUniqueId())){Text.error(p,"Boutique de l’équipe adverse");return;}
         if(npc.shop.equals("tout"))plugin.menus.shop(p);else plugin.menus.category(p,npc.shop,false);
     }
     @EventHandler public void protectNpc(EntityDamageByEntityEvent e){if(npcEntities.containsKey(e.getEntity().getUniqueId()))e.setCancelled(true);}
@@ -392,7 +395,8 @@ final class Arena implements Listener {
     private void extraBedRewards(int team,Player breaker) {
         JsonObject rewards=plugin.items.rules.getAsJsonObject("extra_bed_rewards");
         if(rewards.size()==0)return;
-        List<Location> points=map.generators.stream().filter(g->g.side==team&&g.type.equals("bronze"))
+        // Special drops land on the generators of the team's spawn island(s).
+        List<Location> points=map.generators.stream().filter(g->map.spawnTeam(g)==team)
             .map(g->new Location(plugin.world,g.x,g.y,g.z)).toList();
         if(points.isEmpty())points=List.of(spawn(team).add(0,0.5,0));
         for(var reward:rewards.entrySet())for(int i=0;i<points.size();i++) {

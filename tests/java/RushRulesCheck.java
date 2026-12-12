@@ -29,5 +29,18 @@ public final class RushRulesCheck {
         Locale.setDefault(Locale.FRANCE);
         if(!RushRules.fuseLabel(29).equals("1.45s")||!RushRules.fuseLabel(-1).equals("0.00s"))
             throw new AssertionError("TNT timer format");
+        // Island template: an NPC 3 blocks in front of a south bed (+z) and 2 to its east (+x).
+        int q=RushRules.turns("west")-RushRules.turns("south");
+        double[] west=RushRules.rotate(2,3,q);
+        if(west[0]!=-3||west[1]!=2)throw new AssertionError("South → west island: "+west[0]+","+west[1]);
+        double[] north=RushRules.rotate(2,3,RushRules.turns("north")-RushRules.turns("south"));
+        if(north[0]!=-2||north[1]!=-3)throw new AssertionError("South → north island");
+        double[] back=RushRules.rotate(west[0],west[1],RushRules.turns("south")-RushRules.turns("west"));
+        if(back[0]!=2||back[1]!=3)throw new AssertionError("Rotation round trip");
+        // The facing direction itself must turn like a yaw: south (0,1) seen from a west bed is (-1,0).
+        double[] facing=RushRules.rotate(0,1,1);
+        if(facing[0]!=-1||facing[1]!=0)throw new AssertionError("Rotation direction must follow yaw");
+        if(RushRules.turnYaw(90,1)!=-180||RushRules.turnYaw(-90,1)!=0||RushRules.turnYaw(-90,3)!=-180||RushRules.turnYaw(0,2)!=-180)
+            throw new AssertionError("Yaw turn");
     }
 }
