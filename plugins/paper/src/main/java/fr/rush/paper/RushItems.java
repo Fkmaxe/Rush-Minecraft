@@ -197,6 +197,19 @@ final class RushItems implements Listener {
         e.setCurrentItem(rest.getAmount()>0?rest:null);
     }
     /** Choosing another trade must not fill the slots by itself: vanilla does, so give the items back next tick. */
+    /** Keys 1-9 over a payment slot swap it with that hotbar slot, done here so old clients (ViaVersion) get it too. */
+    @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true) public void hotbarToTrade(InventoryClickEvent e) {
+        if(!(e.getWhoClicked() instanceof Player p)||!trading(p)||e.getClick()!=org.bukkit.event.inventory.ClickType.NUMBER_KEY)return;
+        MerchantInventory inv=(MerchantInventory)e.getView().getTopInventory();
+        int slot=e.getSlot(),key=e.getHotbarButton();
+        if(!inv.equals(e.getClickedInventory())||slot<0||slot>1||key<0||key>8)return;
+        ItemStack hot=p.getInventory().getItem(key),in=inv.getItem(slot);
+        if(starter(hot))return;
+        e.setCancelled(true);
+        inv.setItem(slot,hot==null||hot.getType().isAir()?null:hot.clone());
+        p.getInventory().setItem(key,in==null||in.getType().isAir()?null:in.clone());
+        Bukkit.getScheduler().runTask(plugin,p::updateInventory);
+    }
     /** Vanilla sends the payment back to the inventory then auto-fills the new trade: undo both, the payment stays put. */
     @EventHandler public void selectTrade(TradeSelectEvent e) {
         if(!(e.getWhoClicked() instanceof Player p)||!trading(p))return;
