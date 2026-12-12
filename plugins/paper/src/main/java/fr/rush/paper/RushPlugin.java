@@ -65,6 +65,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
                 } else {
                     world.setAutoSave(false); // Lobby and games are rebuilt on every start: saving only costs I/O.
                     if(!config.get("match").isJsonNull()) {
+                        world.setTime(18000); // Games are always played at midnight; the daylight cycle is off.
                         arena=new Arena(this);
                         getServer().getPluginManager().registerEvents(arena,this);
                         arena.build();

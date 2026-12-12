@@ -113,6 +113,7 @@ Les éléments suivants existaient déjà et ne sont pas redéfinis par la liste
 - TNT adverse nécessaire pour détruire un lit ; lit allié protégé. Les lits intermédiaires sont détruits définitivement pour la manche et n’ouvrent aucun point de réapparition. Seul le lit de spawn de l’équipe, tant qu’il est actif, permet de réapparaître.
 - Deux TNT allumées simultanément par équipe, mèche vanilla de 4 secondes, propulsion TNT sans dégâts directs d’explosion. Dégâts de chute actifs.
 - Pas de dégâts alliés, combat sans cooldown moderne ; coefficients PvP dans `config/settings.json`.
+- Les parties se jouent toujours de nuit (heure fixe 18000, minuit), sans cycle jour/nuit ni météo. Le lobby et l’éditeur restent de jour.
 - Faim active pendant la partie pour les joueurs en jeu (jauge pleine à chaque apparition) ; désactivée au lobby, dans l’éditeur et pour les spectateurs. Le Tavernier vend des steaks.
 - Drops supprimés après 60 secondes ; plafond de 64 ressources proches par matériau.
 - Mort subite à 50 minutes, fin à 60 minutes ; Elo attribué une seule fois par série.
