@@ -16,6 +16,8 @@ final class GameMap {
     static final List<String> BED_TYPES=List.of("main","island","flank","rear");
     /** An NPC or a generator belongs to the island of the nearest bed within this horizontal distance. */
     static final double ISLAND_RADIUS=24;
+    /** Highest buildable block: bridge block Y + this, inclusive. */
+    static final int BUILD_ABOVE_BRIDGE=9;
     static final class Npc { double x,y,z,yaw; String shop; int side; }
     /** A generator is only a position: its island decides whether it drops diamonds and bed rewards. */
     static final class Gen { double x,y,z; }
@@ -62,7 +64,7 @@ final class GameMap {
         }
         JsonObject build=o.getAsJsonObject("build");m.minY=build.get("min_y").getAsInt();m.maxY=build.get("max_y").getAsInt();
         m.bridgeY=build.has("bridge_y")?build.get("bridge_y").getAsInt():null;
-        if(m.bridgeY!=null)m.maxY=m.bridgeY+8;
+        if(m.bridgeY!=null)m.maxY=m.bridgeY+BUILD_ABOVE_BRIDGE;
         m.voidY=o.get("void_y").getAsInt();
         JsonObject border=o.getAsJsonObject("border");
         m.borderX=border.get("x").getAsDouble();m.borderZ=border.get("z").getAsDouble();m.borderSize=border.get("size").getAsDouble();

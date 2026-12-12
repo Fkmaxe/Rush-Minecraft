@@ -28,6 +28,7 @@ NPC_SHOPS = SHOPS + ('tout',)
 GENERATORS = ('tout',)
 LEGACY_GENERATORS = ('bronze', 'fer', 'or', 'diamant')  # Older maps: merged on load.
 ISLAND_RADIUS = 24  # Same as GameMap.ISLAND_RADIUS in the plugin.
+BUILD_ABOVE_BRIDGE = 9  # Highest buildable block: bridge block Y + 9, inclusive (GameMap.BUILD_ABOVE_BRIDGE).
 FACINGS = ('north', 'south', 'east', 'west')
 BED_TYPES = ('main', 'island', 'flank', 'rear')
 LAYOUTS = ('classic', 'empty')
@@ -54,7 +55,7 @@ def _classic():
     generators.append({'x': 0.5, 'y': 65.5, 'z': 0.5, 'type': 'tout'})
     return {'name': 'classic', 'modes': list(MODES), 'enabled': True, 'layout': 'classic',
             'spawns': spawns, 'beds': beds, 'npcs': npcs, 'generators': generators,
-            'build': {'min_y': 60, 'max_y': 72, 'bridge_y': 64}, 'void_y': 40, 'border': {'x': 0.0, 'z': 0.0, 'size': 180.0}}
+            'build': {'min_y': 60, 'max_y': 73, 'bridge_y': 64}, 'void_y': 40, 'border': {'x': 0.0, 'z': 0.0, 'size': 180.0}}
 
 
 CLASSIC = _classic()
@@ -142,6 +143,9 @@ def upgrade(m):
                       'facing': bed[3], 'spawn': m['spawns'][side]}
                      for side, bed in enumerate(beds) if bed is not None]
     demote_extra_spawns(m)
+    build = m.get('build')
+    if isinstance(build, dict) and isinstance(build.get('bridge_y'), int):
+        build['max_y'] = build['bridge_y'] + BUILD_ABOVE_BRIDGE
     name_beds(m)
     m['generators'] = merge_generators(m.get('generators', []), m.get('beds', []))
     m['modes'] = [mode for mode in MODES if mode in m.get('modes', [])] or list(MODES)
@@ -204,7 +208,7 @@ def sanitize(name, data):
     out['build'] = {'min_y': int(_number(build.get('min_y'), -64, 320)), 'max_y': int(_number(build.get('max_y'), -64, 320))}
     if 'bridge_y' in build:
         out['build']['bridge_y'] = int(_number(build['bridge_y'], -64, 311))
-        out['build']['max_y'] = out['build']['bridge_y'] + 8
+        out['build']['max_y'] = out['build']['bridge_y'] + BUILD_ABOVE_BRIDGE
     if out['build']['min_y'] >= out['build']['max_y']:
         raise ValueError('Hauteurs de construction invalides')
     out['void_y'] = int(_number(data.get('void_y'), -128, 320))

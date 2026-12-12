@@ -138,7 +138,7 @@ class MdtMapTests(unittest.TestCase):
         m=upgrade(json.loads((ROOT/'maps/mdt/map.json').read_text()))
         saved=sanitize('mdt',m)
         self.assertEqual(saved['generators'],m['generators'])
-        self.assertEqual(saved['build']['max_y'],saved['build']['bridge_y']+8)
+        self.assertEqual(saved['build']['max_y'],saved['build']['bridge_y']+9)
         self.assertTrue(all(g['type']=='tout' for g in saved['generators']))
         islands=[island_of(m['beds'],g['x'],g['z']) for g in saved['generators']]
         self.assertEqual(sorted(b['id'] for b in islands if b),sorted(b['id'] for b in m['beds']))  # One per island.

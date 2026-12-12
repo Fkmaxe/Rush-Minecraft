@@ -13,7 +13,7 @@ Le « Smooth Sandstone » du client 1.9.4 est le matériau moderne `CUT_SANDSTON
 - Tout l’équipement tombe à la mort, y compris armes, pioches et plastron, sauf les trois pièces de cuir gratuites. Rien d’acheté n’est automatiquement rendu au respawn. Les objets sont **éparpillés sur le carré de 3×3 blocs autour de l’endroit de la mort**, sans projection aléatoire. Les objets au sol **résistent aux explosions**, y compris le stuff tombé à la mort et les ressources des spawners. Ils restent ramassables ; leur expiration normale à 60 secondes et leur perte dans le vide restent actives.
 - Réapparition après **5 secondes**, si l’équipe possède encore son **lit de spawn**. Les autres lits ne permettent jamais de réapparaître. Pendant l’attente, le joueur est déjà sur son lit, **invisible pour tous** (sans effet d’invisibilité), immobile et intouchable ; il n’est pas spectateur. Un joueur éliminé, lui, devient spectateur.
 - Équipes : **orange** et **rose** (cuir, lits, noms, TAB, scoreboard, menus et notifications).
-- Hauteur de construction : **Y du bloc du pont de base + 8**, inclus. La carte MDT utilise `bridge_y: 63`, donc Y=71 maximum. L’éditeur permet `/map pont <y>` ; sans argument, il prend le bloc sous les pieds. Une ancienne carte sans `bridge_y` conserve sa limite explicite.
+- Hauteur de construction : **Y du bloc du pont de base + 9**, inclus (+8 jusqu’au 13 décembre 2026). La carte MDT utilise `bridge_y: 63`, donc Y=72 maximum. L’éditeur permet `/map pont <y>` ; sans argument, il prend le bloc sous les pieds. Une ancienne carte sans `bridge_y` conserve sa limite explicite.
 
 ## TNT, feu et lits
 

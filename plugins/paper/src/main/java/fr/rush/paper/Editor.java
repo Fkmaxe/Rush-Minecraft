@@ -456,8 +456,8 @@ final class Editor implements Listener {
                 }
                 case "pont" -> {
                     int y=args.length>1?Integer.parseInt(args[1]):at.getBlockY()-1;
-                    if(y<-64||y>311||y+8<=map.minY)throw new IllegalArgumentException("Hauteur de pont invalide");
-                    map.bridgeY=y;map.maxY=y+8;changed();Text.ok(p,"<green>Pont à Y="+y+", limite à Y="+map.maxY+".");
+                    if(y<-64||y>311||y+GameMap.BUILD_ABOVE_BRIDGE<=map.minY)throw new IllegalArgumentException("Hauteur de pont invalide");
+                    map.bridgeY=y;map.maxY=y+GameMap.BUILD_ABOVE_BRIDGE;changed();Text.ok(p,"<green>Pont à Y="+y+", limite à Y="+map.maxY+".");
                 }
                 case "vide" -> {map.voidY=Integer.parseInt(args[1]);changed();Text.ok(p,"<green>Mort dans le vide sous y = "+map.voidY+".");}
                 case "info" -> {Text.send(p,"<gold>"+map.name+"</gold> "+(dirty?"<yellow>(non enregistrée)":"<green>(enregistrée)"));

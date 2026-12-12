@@ -254,18 +254,18 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     print('PASS flint lights TNT but cannot create fire', flush=True)
 
     assert not re.search(r'[0-3]\.[0-9]{2}s', json.dumps(exchange('entities'))), 'TNT label survived explosion'
-    # The upper boundary is inclusive: bridge Y=63 + 8 = 71, but 72 is refused.
-    console('give RushBotA minecraft:cut_sandstone 4'); console('setblock 1024 70 1024 minecraft:stone')
-    console('tp RushBotA 1024.5 71 1022.5'); time.sleep(.5)
-    exchange('equip', item='sandstone'); exchange('place', position=[1024,70,1024]); time.sleep(.4)
-    assert exchange('block', position=[1024,71,1024])['name'] == 'sandstone'
-    try: exchange('place', position=[1024,71,1024])
+    # The upper boundary is inclusive: bridge Y=63 + 9 = 72, but 73 is refused.
+    console('give RushBotA minecraft:cut_sandstone 4'); console('setblock 1024 71 1024 minecraft:stone')
+    console('tp RushBotA 1024.5 72 1022.5'); time.sleep(.5)
+    exchange('equip', item='sandstone'); exchange('place', position=[1024,71,1024]); time.sleep(.4)
+    assert exchange('block', position=[1024,72,1024])['name'] == 'sandstone'
+    try: exchange('place', position=[1024,72,1024])
     except AssertionError: pass  # Mineflayer can report that the rejected block never appeared.
     time.sleep(.4)
-    assert exchange('block', position=[1024,72,1024])['name'] == 'air'
-    assert any(e['event']=='block_place' and e['block']=='1024:72:1024' and e['cancelled'] for e in events())
-    console('setblock 1024 70 1024 minecraft:air'); tp('RushBotA',own[0])
-    print('PASS build boundary: Y=71 accepted, Y=72 refused', flush=True)
+    assert exchange('block', position=[1024,73,1024])['name'] == 'air'
+    assert any(e['event']=='block_place' and e['block']=='1024:73:1024' and e['cancelled'] for e in events())
+    console('setblock 1024 71 1024 minecraft:air'); tp('RushBotA',own[0])
+    print('PASS build boundary: Y=72 accepted, Y=73 refused', flush=True)
 
     # ---------------------------------------------------------------- beds
     console('give RushBotA minecraft:flint_and_steel'); heal('RushBotA')

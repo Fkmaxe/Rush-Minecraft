@@ -656,7 +656,7 @@
   ],
   "build": {
     "min_y": 60,
-    "max_y": 71,
+    "max_y": 72,
     "bridge_y": 63
   },
   "void_y": 45,

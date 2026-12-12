@@ -166,7 +166,7 @@ La référence complète est dans [docs/rush-rules.md](docs/rush-rules.md), mise
 - **Lits** : +2 cœurs permanents par lit pour l’équipe, plafonnés à +4 (14 cœurs au total). À partir du troisième lit, chaque lit intermédiaire détruit offre 8 TNT au total à l’équipe, déposées sur le générateur de son île de spawn.
 - **Boutiques** : Le Bâtisseur, Le Terroriste, Le Tavernier et L’Armurier ; 17 offres reprenant les prix de référence. Menu de choix commun aux marchands centraux, puis commerce Minecraft natif ; accès direct aux échanges chez les quatre spécialistes latéraux. Les ressources sont déposées dans les cases d’entrée et consommées en récupérant le résultat. Les plastrons vendus sont en cuir.
 - **Générateurs** : un seul type, bronze 1 s, fer 15 s, or 60 s ; diamant à 3:00 puis toutes les 5 minutes, uniquement sur les îles de spawn.
-- **Construction** : hauteur du pont +8 blocs ; Y=71 sur MDT. Grès lisse et pierre de l’End de la carte cassables, restaurés à chaque manche.
+- **Construction** : hauteur du pont +9 blocs ; Y=72 sur MDT. Grès lisse et pierre de l’End de la carte cassables, restaurés à chaque manche.
 - **Format conservé** : 1v1/2v2/3v3/4v4, 9 îles, 8 lits (2 spawns, 6 îles), best-of 3 configurable. Lits détruits définitivement pour la manche, survie et respawn uniquement grâce au lit de spawn de l’équipe, remise à zéro entre manches et un résultat Elo par série.
 - **Autres réglages conservés** : TNT sans limite d’allumage, propulsion sans dégâts directs d’explosion, chutes actives, pas de dégâts alliés. Faim active en partie (steaks chez Le Tavernier), désactivée au lobby. Combat sans cooldown moderne, knockback configurable. Mort subite à 50 minutes, fin à 60 minutes.
 
