@@ -7,7 +7,7 @@ Le « Smooth Sandstone » du client 1.9.4 est le matériau moderne `CUT_SANDSTON
 ## Départ, mort et construction
 
 - À chaque apparition : **20 smooth sandstone (grès lisses)**, une **pioche en fer Efficacité III**, un casque, un pantalon et des bottes en cuir à la couleur de l’équipe. Aucun plastron ni épée gratuits.
-- Bottes : **Chute amortie III au premier spawn**, puis **Chute amortie II** aux réapparitions. Dans le best-of existant, le premier spawn est réinitialisé à chaque manche.
+- Bottes : **Chute amortie III au premier spawn**, puis **Chute amortie II** aux réapparitions. Si une partie se joue en plusieurs manches (`best_of` 3 ou 5), le premier spawn est réinitialisé à chaque manche.
 - Pioche de départ : **25 utilisations** ; réglage `starter_pickaxe_uses`.
 - Mort dans le vide au plus tard à **Y=0** (environ 4 secondes de chute depuis les îles), même avec des cœurs supplémentaires. La hauteur de vide d’une carte ne s’applique que si elle est plus basse.
 - Tout l’équipement tombe à la mort, y compris armes, pioches et plastron, sauf les trois pièces de cuir gratuites. Rien d’acheté n’est automatiquement rendu au respawn. Les objets sont **éparpillés sur le carré de 3×3 blocs autour de l’endroit de la mort**, sans projection aléatoire. Les objets au sol **résistent aux explosions**, y compris le stuff tombé à la mort et les ressources des spawners. Ils restent ramassables ; leur expiration normale à 60 secondes et leur perte dans le vide restent actives.
@@ -109,7 +109,7 @@ L’éditeur place un générateur au-dessus de chaque ender chest. Un générat
 
 Les éléments suivants existaient déjà et ne sont pas redéfinis par la liste fournie :
 
-- MDT 1v1/2v2/3v3/4v4, carte à 9 îles et 8 lits, best-of 3 configurable.
+- MDT 1v1/2v2/3v3/4v4, carte à 9 îles et 8 lits. **Une seule manche par partie** (`best_of: 1`, depuis le 13 décembre 2026) ; 3 ou 5 restent possibles.
 - TNT adverse nécessaire pour détruire un lit ; lit allié protégé. Les lits intermédiaires sont détruits définitivement pour la manche et n’ouvrent aucun point de réapparition. Seul le lit de spawn de l’équipe, tant qu’il est actif, permet de réapparaître.
 - Aucune limite de TNT allumées en même temps (`max_tnt_per_team: 0`), mèche vanilla de 4 secondes, propulsion TNT sans dégâts directs d’explosion. Dégâts de chute actifs.
 - Les blocs posés par les joueurs se cassent, ainsi que le grès lisse (`SMOOTH_SANDSTONE`, `CUT_SANDSTONE`) et la pierre de l’End de la carte ; ces derniers sont remis en place à la manche suivante. Aucun bloc ne peut être posé sur les deux blocs juste au-dessus d’un lit de spawn ; autour, rien n’est interdit.

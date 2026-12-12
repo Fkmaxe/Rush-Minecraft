@@ -39,6 +39,7 @@ def main():
     assert settings['eula'], 'Accepter l’EULA via CLI init --accept-eula avant les tests Minecraft'
     settings.update(api_port=18788,proxy_port=25575,lobby_port=25576,first_match_port=25620,
                     max_instances=2,test_offline=True,diagnostic=True)
+    settings['gameplay']['best_of']=3  # The scenario also checks the reset between two rounds.
     root=Path(tempfile.mkdtemp(prefix='network-',dir=ROOT/'.cache'))
     (root/'artifacts').symlink_to(ROOT/'artifacts',target_is_directory=True)
     (root/'runtime').mkdir()
