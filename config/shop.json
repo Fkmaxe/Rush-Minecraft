@@ -150,6 +150,16 @@
     "label": "Pomme dorée"
   },
   {
+    "id": "steak",
+    "category": "equipement",
+    "material": "COOKED_BEEF",
+    "cost": {
+      "BRICK": 4
+    },
+    "label": "2 steaks",
+    "amount": 2
+  },
+  {
     "id": "chest_1",
     "category": "armures",
     "material": "LEATHER_CHESTPLATE",

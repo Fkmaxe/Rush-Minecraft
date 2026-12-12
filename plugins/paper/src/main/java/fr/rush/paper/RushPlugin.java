@@ -121,7 +121,10 @@ public final class RushPlugin extends JavaPlugin implements Listener {
             +"<click:run_command:'/leaderboard'><hover:show_text:\"<gray>Top 10 global\"><yellow><bold>[Classement]</bold></yellow></hover></click>");
     }
     @EventHandler public void quit(PlayerQuitEvent e) { e.quitMessage(null); if(lobby())hud.quit(e.getPlayer()); }
-    @EventHandler public void hunger(FoodLevelChangeEvent e) { e.setCancelled(true); }
+    /** Hunger only applies to players taking part in a running game; the Tavernier sells steaks. */
+    @EventHandler public void hunger(FoodLevelChangeEvent e) {
+        if(arena==null || !(e.getEntity() instanceof Player p) || !arena.playing(p)) e.setCancelled(true);
+    }
     @EventHandler public void lobbyDamage(EntityDamageEvent e) { if((lobby()||editor!=null) && e.getEntity() instanceof Player) e.setCancelled(true); }
     @EventHandler public void lobbyBreak(BlockBreakEvent e) { if(lobby())e.setCancelled(true); }
     @EventHandler public void lobbyPlace(BlockPlaceEvent e) { if(lobby())e.setCancelled(true); }

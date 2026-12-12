@@ -9,3 +9,6 @@ __pycache__/
 dist/
 cred-VM
 /archive-*.tar
+.idea
+.claude
+.claude/worktrees/

@@ -92,7 +92,7 @@ final class Arena implements Listener {
             .min(Comparator.comparingDouble(b->GameMap.location(plugin.world,b.node.spawn).distanceSquared(spawn(side))))
             .map(b->GameMap.location(plugin.world,b.node.spawn)).orElse(null);
     }
-    private boolean playing(Player p){return state.equals("running")&&sides.containsKey(p.getUniqueId())&&!eliminated.contains(p.getUniqueId())&&p.getGameMode()==GameMode.SURVIVAL;}
+    boolean playing(Player p){return state.equals("running")&&sides.containsKey(p.getUniqueId())&&!eliminated.contains(p.getUniqueId())&&p.getGameMode()==GameMode.SURVIVAL;}
     private boolean shielded(Player p){return System.currentTimeMillis()<protectedUntil.getOrDefault(p.getUniqueId(),0L);}
     private String colored(UUID id){return "<"+Text.sideColor(sides.getOrDefault(id,0))+">"+name(id)+"</"+Text.sideColor(sides.getOrDefault(id,0))+">";}
     private String name(UUID id){Player p=Bukkit.getPlayer(id);return p!=null?p.getName():Optional.ofNullable(Bukkit.getOfflinePlayer(id).getName()).orElse("?");}

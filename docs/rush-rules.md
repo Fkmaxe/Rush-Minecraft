@@ -78,6 +78,7 @@ Les deux offres signalées « ! » sont incluses selon les valeurs fournies ; le
 | Article | Quantité | Prix |
 |---|---|---|
 | Pomme dorée | 1 | 1 fer |
+| Steak | 2 | 4 bronze |
 
 ### L’Armurier — icône plastron en fer
 
@@ -89,7 +90,7 @@ L’icône est en fer, mais **les trois plastrons vendus sont en cuir**, teinté
 | Armure II | Plastron en cuir, Protection I | 2 fer |
 | Armure III | Plastron en cuir, Protection II | 1 or |
 
-Le catalogue contient **16 offres**, dont les deux prix de TNT. Un plastron obtenu par échange est remis comme objet : il peut être équipé normalement, conservé ou échangé à nouveau. Le ramassage d’un meilleur plastron au sol l’équipe automatiquement et range l’ancien dans l’inventaire. Le commerce natif contrôle les deux ingrédients et la place pour récupérer le résultat, sans achat instantané au clic sur une icône. Les outils, armes et plastrons achetés restent incassables selon le réglage antérieur du projet ; leur durabilité n’a pas été précisée dans la nouvelle liste. La pioche gratuite et le briquet ont, eux, une durabilité limitée.
+Le catalogue contient **17 offres**, dont les deux prix de TNT. Un plastron obtenu par échange est remis comme objet : il peut être équipé normalement, conservé ou échangé à nouveau. Le ramassage d’un meilleur plastron au sol l’équipe automatiquement et range l’ancien dans l’inventaire. Le commerce natif contrôle les deux ingrédients et la place pour récupérer le résultat, sans achat instantané au clic sur une icône. Les outils, armes et plastrons achetés restent incassables selon le réglage antérieur du projet ; leur durabilité n’a pas été précisée dans la nouvelle liste. La pioche gratuite et le briquet ont, eux, une durabilité limitée.
 
 ## Générateurs
 
@@ -111,7 +112,8 @@ Les éléments suivants existaient déjà et ne sont pas redéfinis par la liste
 - MDT 1v1/2v2/3v3/4v4, carte à 9 îles et 8 lits, best-of 3 configurable.
 - TNT adverse nécessaire pour détruire un lit ; lit allié protégé. Les lits intermédiaires sont détruits définitivement pour la manche et n’ouvrent aucun point de réapparition. Seul le lit de spawn de l’équipe, tant qu’il est actif, permet de réapparaître.
 - Deux TNT allumées simultanément par équipe, mèche vanilla de 4 secondes, propulsion TNT sans dégâts directs d’explosion. Dégâts de chute actifs.
-- Pas de dégâts alliés ni de faim, combat sans cooldown moderne ; coefficients PvP dans `config/settings.json`.
+- Pas de dégâts alliés, combat sans cooldown moderne ; coefficients PvP dans `config/settings.json`.
+- Faim active pendant la partie pour les joueurs en jeu (jauge pleine à chaque apparition) ; désactivée au lobby, dans l’éditeur et pour les spectateurs. Le Tavernier vend des steaks.
 - Drops supprimés après 60 secondes ; plafond de 64 ressources proches par matériau.
 - Mort subite à 50 minutes, fin à 60 minutes ; Elo attribué une seule fois par série.
 

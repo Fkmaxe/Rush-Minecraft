@@ -46,7 +46,7 @@ class GameplayTests(unittest.TestCase):
             with patch('orchestrator.cli.ROOT',root):settings=read_settings()
             self.assertEqual(settings['gameplay']['respawn_seconds'],7)
             self.assertEqual(settings['gameplay']['generator_seconds'],{'bronze':1,'fer':15,'or':42,'diamant':300})
-            self.assertEqual(len(settings['shop']),16)
+            self.assertEqual(len(settings['shop']),17)
 
 class MdtMapTests(unittest.TestCase):
     def test_builtin_mdt_map_replaces_classic_in_queues(self):

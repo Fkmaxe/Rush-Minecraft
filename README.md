@@ -163,12 +163,12 @@ La référence complète est dans [docs/rush-rules.md](docs/rush-rules.md), mise
 - **Kit** : 20 grès lisses, pioche fer Efficacité III, casque/pantalon/bottes cuir orange ou rose. Chute amortie III au premier spawn de la manche, II ensuite. Pioche : 250 utilisations provisoires, à confirmer.
 - **Mort** : instantanée dans le vide ; tout tombe sauf les trois pièces de cuir gratuites. Réapparition après 5 secondes avec le kit, sans conservation de l’équipement acheté. Les objets au sol résistent aux explosions.
 - **TNT et feu** : compte à rebours flottant au format `1.45s`, briquet réservé à l’allumage des TNT, feu désactivé.
-- **Lits** : +2 cœurs permanents par lit pour l’équipe, plafonnés à +4 (14 cœurs au total). À partir du troisième lit, chaque lit intermédiaire détruit offre 8 TNT au total à l’équipe, réparties entre ses deux spawners de base (4 + 4).
-- **Boutiques** : Le Bâtisseur, Le Terroriste, Le Tavernier et L’Armurier ; 16 offres reprenant les prix de référence. Menu de choix commun aux marchands centraux, puis commerce Minecraft natif ; accès direct aux échanges chez les quatre spécialistes latéraux. Les ressources sont déposées dans les cases d’entrée et consommées en récupérant le résultat. Les plastrons vendus sont en cuir.
-- **Générateurs MDT** : bronze 1 s, fer 15 s, or 60 s ; diamant à 3:00 puis toutes les 5 minutes, exclusivement sur les bases des équipes.
+- **Lits** : +2 cœurs permanents par lit pour l’équipe, plafonnés à +4 (14 cœurs au total). À partir du troisième lit, chaque lit intermédiaire détruit offre 8 TNT au total à l’équipe, déposées sur le générateur de son île de spawn.
+- **Boutiques** : Le Bâtisseur, Le Terroriste, Le Tavernier et L’Armurier ; 17 offres reprenant les prix de référence. Menu de choix commun aux marchands centraux, puis commerce Minecraft natif ; accès direct aux échanges chez les quatre spécialistes latéraux. Les ressources sont déposées dans les cases d’entrée et consommées en récupérant le résultat. Les plastrons vendus sont en cuir.
+- **Générateurs** : un seul type, bronze 1 s, fer 15 s, or 60 s ; diamant à 3:00 puis toutes les 5 minutes, uniquement sur les îles de spawn.
 - **Construction** : hauteur du pont +8 blocs ; Y=71 sur MDT, vide sous Y=45.
-- **Format conservé** : 1v1/2v2/3v3/4v4, 9 îles, 8 lits, best-of 3 configurable. Lits détruits définitivement pour la manche, survie et respawn uniquement grâce aux lits des îles de départ, remise à zéro entre manches et un résultat Elo par série.
-- **Autres réglages conservés** : 2 TNT allumées par équipe, propulsion sans dégâts directs d’explosion, chutes actives, pas de faim ni de dégâts alliés. Combat sans cooldown moderne, knockback configurable. Mort subite à 50 minutes, fin à 60 minutes.
+- **Format conservé** : 1v1/2v2/3v3/4v4, 9 îles, 8 lits (2 spawns, 6 îles), best-of 3 configurable. Lits détruits définitivement pour la manche, survie et respawn uniquement grâce au lit de spawn de l’équipe, remise à zéro entre manches et un résultat Elo par série.
+- **Autres réglages conservés** : 2 TNT allumées par équipe, propulsion sans dégâts directs d’explosion, chutes actives, pas de dégâts alliés. Faim active en partie (steaks chez Le Tavernier), désactivée au lobby. Combat sans cooldown moderne, knockback configurable. Mort subite à 50 minutes, fin à 60 minutes.
 
 Les durabilités non précisées et les offres marquées « ! » sont distinguées des règles confirmées dans le document de référence. Les tests et leurs limites sont consignés dans [docs/validation.md](docs/validation.md).
 
