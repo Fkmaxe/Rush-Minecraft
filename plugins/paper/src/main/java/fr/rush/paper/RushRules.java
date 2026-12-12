@@ -22,4 +22,28 @@ final class RushRules {
     static String fuseLabel(int ticks) {
         return String.format(Locale.ROOT, "%.2fs", Math.max(0, ticks) / 20.0);
     }
+
+    /** Quarter turns of a bed facing, in Minecraft yaw order: south 0, west 1, north 2, east 3. */
+    static int turns(String facing) {
+        return switch (facing) { case "south" -> 0; case "west" -> 1; case "north" -> 2; case "east" -> 3;
+            default -> throw new IllegalArgumentException("Orientation inconnue : " + facing); };
+    }
+
+    /** Horizontal offset turned by quarter turns, in the same direction as a yaw increasing by 90°. */
+    static double[] rotate(double dx, double dz, int quarterTurns) {
+        return switch (Math.floorMod(quarterTurns, 4)) {
+            case 1 -> new double[]{-dz, dx};
+            case 2 -> new double[]{-dx, -dz};
+            case 3 -> new double[]{dz, -dx};
+            default -> new double[]{dx, dz};
+        };
+    }
+
+    /** Yaw kept in [-180, 180) after adding quarter turns. */
+    static double turnYaw(double yaw, int quarterTurns) {
+        double turned = (yaw + 90.0 * quarterTurns) % 360;
+        if (turned >= 180) turned -= 360;
+        if (turned < -180) turned += 360;
+        return turned;
+    }
 }

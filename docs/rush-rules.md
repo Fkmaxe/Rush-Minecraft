@@ -25,7 +25,7 @@ Le feu est désactivé : le briquet sert à allumer les TNT, sans poser de feu. 
 
 Chaque lit détruit donne **2 cœurs permanents supplémentaires à l’équipe**, jusqu’à **4 cœurs supplémentaires maximum** : 10 → 12 → 14 cœurs. Ils persistent à travers les morts, puis sont remis à zéro à la manche suivante. Les réglages utilisent les points de vie : `heart_bonus: 4`, `heart_bonus_cap: 8`.
 
-À partir du troisième lit détruit par l’équipe, chaque nouveau lit intermédiaire détruit offre **8 TNT au total à l’équipe**, en plus du plafond de cœurs déjà atteint. Réglage actif : `extra_bed_rewards: {"TNT": 8}`. Les TNT sont réparties entre ses générateurs de bronze de base : **4 TNT sur chacune des deux bases** de la carte MDT. Si une carte ne définit aucun générateur de bronze appartenant à l’équipe, les 8 TNT apparaissent à son spawn initial.
+À partir du troisième lit détruit par l’équipe, chaque nouveau lit intermédiaire détruit offre **8 TNT au total à l’équipe**, en plus du plafond de cœurs déjà atteint. Réglage actif : `extra_bed_rewards: {"TNT": 8}`. Les TNT sont réparties entre les générateurs de bronze de ses îles de spawn : **4 TNT sur chacune des deux bases** de la carte MDT, toutes sur l’unique île de spawn d’une carte faite avec l’éditeur. Si l’équipe n’a aucun générateur de bronze sur une île de spawn, les 8 TNT apparaissent à son spawn initial.
 
 Le message affiché est :
 
@@ -46,7 +46,7 @@ Le joueur choisit une recette, dépose les ressources dans les une ou deux cases
 | Gauche, proche | Le Terroriste |
 | Gauche, loin | Le Tavernier |
 
-La carte MDT fournit ces quatre spécialistes sur chacune des huit îles avec lit, en plus de leur marchand central. Le mid conserve son marchand commun. Les PNJ de base sont accessibles à leur équipe ; ceux des îles intermédiaires et du mid à tous, comme auparavant.
+La carte MDT fournit ces quatre spécialistes sur chacune des huit îles avec lit, en plus de leur marchand central. Le mid conserve son marchand commun. Tous les PNJ sont ouverts aux deux équipes, y compris ceux des bases (changement du 12 décembre 2026).
 
 **Bronze = brique ; argent / fer = lingot de fer ; or = lingot d’or ; diamant = diamant.** Les prix « + » exigent les deux monnaies ; les prix « ou » sont deux achats distincts.
 
@@ -102,7 +102,7 @@ Le catalogue contient **16 offres**, dont les deux prix de TNT. Un plastron obte
 
 Interprétation retenue pour le diamant : **3:00, 8:00, 13:00…** depuis le début de la manche. Les compteurs repartent de zéro entre les manches. Les bases MDT disposent des quatre ressources ; les îles intermédiaires et le mid ont du fer et aucun diamant.
 
-Les générateurs diamant doivent avoir une équipe (`side: 0` orange ou `side: 1` rose) ; un diamant neutre (`side: -1` ou champ absent) ne produit rien. L’éditeur déduit l’équipe de la base la plus proche dans un rayon de 16 blocs, ou accepte `/map gen diamant orange|rose`. Les périodes de la carte MDT sont mises à jour ; les périodes explicitement configurées sur des cartes personnalisées restent prioritaires.
+Depuis le 12 décembre 2026, l’éditeur place un générateur `tout` au-dessus de chaque ender chest : il produit bronze, fer et or à leurs cadences, et le diamant seulement sur une île de spawn (île du lit de spawn le plus proche, à moins de 24 blocs). Les générateurs typés des anciennes cartes restent valides : un diamant produit s’il a une équipe (`side: 0` ou `1`) ou s’il est sur une île de spawn. Les périodes de la carte MDT sont mises à jour ; les périodes explicitement configurées sur des cartes personnalisées restent prioritaires.
 
 ## Réglages du projet conservés
 

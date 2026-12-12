@@ -74,6 +74,24 @@ class MdtMapTests(unittest.TestCase):
             self.assertEqual([(b['type'],b['owner'],b['spawn']) for b in m['beds']],[('main',0,old['spawns'][0]),('main',1,old['spawns'][1])])
             self.assertEqual(m['modes'],['1v1'])
 
+    def test_island_template_map_survives_save(self):
+        # Editor output: 2 spawn islands + 14 islands, 5 NPCs copied on each, one "tout" generator
+        # above each ender chest. Nothing may be truncated and the map must be playable.
+        data=copy.deepcopy(CLASSIC);data['beds']=[];data['npcs']=[];data['generators']=[]
+        for i in range(16):
+            owner=i if i<2 else -1
+            data['beds'].append({'id':f'ile_{i}','type':'main' if owner>=0 else 'island','owner':owner,'x':i*64,'y':64,'z':0,
+                                 'facing':'south','spawn':[i*64+.5,64.0,-2.5,0.0,0.0]})
+            data['npcs']+=[{'x':i*64+dx,'y':64.0,'z':3.5,'yaw':180.0,'shop':shop,'side':-1}
+                           for dx,shop in zip((-4.5,-2.5,.5,2.5,4.5),('blocs','armes','tout','armures','equipement'))]
+            data['generators'].append({'x':i*64+.5,'y':65.2,'z':-4.5,'type':'tout','side':-1})
+        saved=sanitize('iles',data)
+        self.assertEqual(len(saved['npcs']),80);self.assertEqual(len(saved['generators']),16)
+        self.assertEqual(sum(b['type']=='island' for b in saved['beds']),14)
+        self.assertEqual(problems(saved),[])
+        bad=copy.deepcopy(data);bad['beds'][5]['owner']=0  # A normal island cannot belong to a team.
+        with self.assertRaises(ValueError):sanitize('iles',bad)
+
     def test_bed_roles_are_validated(self):
         base=copy.deepcopy(CLASSIC)
         for bad in ({'type':'main','owner':-1},{'type':'flank','owner':0},{'type':'tour','owner':-1}):

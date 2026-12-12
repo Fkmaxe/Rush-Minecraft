@@ -144,15 +144,15 @@ Les freezes sont aussi conservés en base avec leur durée (`/history <pseudo>` 
 
 `/map edit <nom>` ouvre une instance dédiée, et l’admin y est transféré en créatif. La map y est construite librement. L’étoile du Nether (ou `/map` dans l’éditeur) ouvre le menu d’édition :
 
-- **Spawns** orange et rose à sa position et son orientation, avec téléportation vers chacun.
-- **Lits** : regarder un lit puis cliquer « Lit orange » ou « Lit rose ». Poser un lit propose aussi directement les deux boutons dans le chat.
-- **PNJ boutique** (blocs, armes, armures, équipement) : clic gauche pour l’équipe orange, clic droit pour la rose. Un clic droit sur un PNJ le sélectionne (surbrillance), puis on peut le déplacer à sa position, le supprimer ou changer sa boutique.
-- **Générateurs** bronze, argent (fer), or ou diamant à sa position, et suppression du plus proche.
+- **Lits = îles** : chaque lit définit une île. Regarder un lit puis cliquer « Île », « Spawn orange » ou « Spawn rose » (poser un lit propose aussi ces boutons dans le chat). Une île normale est destructible par les deux équipes. Un spawn prend la position de l’admin comme départ et réapparition de l’équipe ; il n’y a qu’un spawn par équipe, l’ancien redevient une île. Téléportation vers chaque spawn.
+- **PNJ boutique** (blocs, armes, armures, équipement, marchand) : à sa position et son orientation, ouverts aux deux équipes. Un clic droit sur un PNJ le sélectionne (surbrillance), puis on peut le déplacer, le supprimer ou changer sa boutique.
+- **Île modèle** : placer les PNJ sur une île, s’y tenir puis **Appliquer l’île modèle** (`/map ile appliquer`). Ses PNJ sont copiés sur toutes les autres îles, tournés selon l’orientation de chaque lit, et remplacent ceux qui s’y trouvaient. Un PNJ appartient à l’île du lit le plus proche à moins de 24 blocs ; le mid et les ponts ne sont pas touchés.
+- **Générateurs** : un générateur au-dessus de chaque ender chest (`/map gen enderchests`, aussi lancé par l’île modèle). Tous sont identiques et produisent bronze, fer et or ; ceux des îles de spawn produisent aussi le diamant et reçoivent les TNT bonus. Déclarer les lits avant de lancer la détection. Ajout manuel (`/map gen`) et suppression du plus proche restent possibles.
 - **Limites** : bordure (taille et centre), hauteur de construction minimale et maximale, hauteur du vide.
 
 Des repères flottants montrent spawns, lits et générateurs, et le scoreboard indique ce qui manque. Rien n’est conservé sans **Enregistrer**. L’éditeur s’arrête alors proprement, l’orchestrateur copie le monde (blocs, entités) une fois tous les fichiers fermés, puis rouvre l’éditeur à l’endroit où l’admin se trouvait (quelques secondes). **Quitter** propose d’enregistrer ou d’abandonner les modifications. Un éditeur sans son admin pendant 10 minutes est fermé sans enregistrer.
 
-Une map ne peut être activée que si elle a ses deux spawns, ses deux lits et au moins un générateur de bronze. Les parties tirent au hasard une map active pour leur mode, sinon la map intégrée `classic`. Les maps sont dans `runtime/maps/<nom>/` (`map.json` + `world/`), à inclure dans les sauvegardes. Les données des joueurs (inventaire, position) ne sont jamais copiées dans une map. L’édition est désactivée en mode hors ligne.
+Une map ne peut être activée que si elle a ses deux lits de spawn et au moins un générateur produisant du bronze. Les parties tirent au hasard une map active pour leur mode, sinon la map intégrée `classic`. Les maps sont dans `runtime/maps/<nom>/` (`map.json` + `world/`), à inclure dans les sauvegardes. Les données des joueurs (inventaire, position) ne sont jamais copiées dans une map. L’édition est désactivée en mode hors ligne.
 
 Les salons privés placent les participants alternativement orange/rose selon l’ordre d’arrivée. Ils expirent après 30 minutes ou au départ de leur créateur. Une équipe ne peut pas être modifiée pendant une inscription ou une partie.
 

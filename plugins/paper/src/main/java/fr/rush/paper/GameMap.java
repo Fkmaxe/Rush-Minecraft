@@ -9,12 +9,17 @@ import java.util.*;
 /** Map definition shared by games and the editor (mirror of orchestrator/maps.py). */
 final class GameMap {
     static final List<String> SHOPS=List.of("blocs","armes","armures","equipement");
-    static final List<String> GENERATORS=List.of("bronze","fer","or","diamant");
+    /** Resources a generator can drop; "tout" drops all of them (diamond only on a spawn island). */
+    static final List<String> RESOURCES=List.of("bronze","fer","or","diamant");
+    static final List<String> GENERATORS=List.of("bronze","fer","or","diamant","tout");
     static final List<String> NPC_SHOPS=List.of("blocs","armes","armures","equipement","tout");
-    static final List<String> BED_TYPES=List.of("main","flank","rear");
+    /** "main": spawn island of a team. "island": any other island. "flank"/"rear": older maps, same as "island". */
+    static final List<String> BED_TYPES=List.of("main","island","flank","rear");
+    /** An NPC or a generator belongs to the island of the nearest bed within this horizontal distance. */
+    static final double ISLAND_RADIUS=24;
     static final class Npc { double x,y,z,yaw; String shop; int side; }
     static final class Gen { double x,y,z,period; String type; int side=-1; }
-    /** One bed of the map: a team's main base or a neutral intermediate island (owner -1). */
+    /** One bed = one island: a team's spawn island ("main") or a normal island (owner -1). */
     static final class Bed { String id,type,facing; int owner,x,y,z; double[] spawn;
         boolean main(){return type.equals("main");}
         BlockFace face(){return BlockFace.valueOf(facing.toUpperCase(Locale.ROOT));}
@@ -109,12 +114,29 @@ final class GameMap {
         for(Bed bed:beds)if(foot.getX()==bed.x&&foot.getY()==bed.y&&foot.getZ()==bed.z)return bed;
         return null;
     }
+    /** Island of a position: nearest bed within ISLAND_RADIUS (horizontal), or null (mid, bridges). */
+    Bed islandOf(double x,double z) {
+        Bed best=null;double bestDistance=ISLAND_RADIUS*ISLAND_RADIUS;
+        for(Bed bed:beds){double dx=x-(bed.x+0.5),dz=z-(bed.z+0.5),d=dx*dx+dz*dz;if(d<=bestDistance){best=bed;bestDistance=d;}}
+        return best;
+    }
+    /** Team whose spawn island holds this generator, or -1. Older maps may still set the team explicitly. */
+    int spawnTeam(Gen gen) {
+        if(gen.side>=0)return gen.side;
+        Bed island=islandOf(gen.x,gen.z);
+        return island!=null&&island.main()?island.owner:-1;
+    }
+    /** Resources dropped by a generator: its own type, or every resource for "tout". */
+    List<String> resources(Gen gen) {
+        if(!gen.type.equals("tout"))return List.of(gen.type);
+        return spawnTeam(gen)>=0?RESOURCES:RESOURCES.subList(0,3);
+    }
     static String bedLabel(Bed bed) {
-        return switch(bed.type){case "main"->"Base "+(bed.owner==0?"orange":"rose");case "flank"->"Flanc";default->"Arrière";}+" ("+bed.id+")";
+        return (bed.main()?"Spawn "+(bed.owner==0?"orange":"rose"):"Île")+" ("+bed.id+")";
     }
     static String shopLabel(String shop) {
         return switch(shop){case "blocs"->"Le Bâtisseur";case "armes"->"Le Terroriste";case "armures"->"L’Armurier";case "tout"->"Marchand";default->"Le Tavernier";};
     }
-    static String generatorLabel(String type) { return switch(type){case "bronze"->"Bronze";case "fer"->"Fer";case "diamant"->"Diamant";default->"Or";}; }
+    static String generatorLabel(String type) { return switch(type){case "bronze"->"Bronze";case "fer"->"Fer";case "diamant"->"Diamant";case "tout"->"Toutes ressources";default->"Or";}; }
     static Material generatorItem(String type) { return switch(type){case "bronze"->Material.BRICK;case "fer"->Material.IRON_INGOT;case "diamant"->Material.DIAMOND;default->Material.GOLD_INGOT;}; }
 }
