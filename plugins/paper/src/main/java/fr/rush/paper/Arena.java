@@ -124,7 +124,7 @@ final class Arena implements Listener {
     }
     private void spawnNpc(GameMap.Npc npc) {
         Villager v=plugin.world.spawn(new Location(plugin.world,npc.x,npc.y,npc.z,(float)npc.yaw,0),Villager.class,villager->{
-            villager.setAI(false);villager.setInvulnerable(true);villager.setSilent(true);villager.setCollidable(false);villager.setPersistent(false);
+            villager.setAI(false);villager.setGravity(false);villager.setInvulnerable(true);villager.setSilent(true);villager.setCollidable(false);villager.setPersistent(false); // May stand half inside a block.
             villager.setProfession(profession(npc.shop));
             villager.customName(Text.mm("<yellow><bold>"+GameMap.shopLabel(npc.shop)+"</bold></yellow> <gray>• Boutique"));
             villager.setCustomNameVisible(true);

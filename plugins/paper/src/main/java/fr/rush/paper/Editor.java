@@ -76,7 +76,7 @@ final class Editor implements Listener {
     }
     private void npcMarker(World world,GameMap.Npc npc) {
         Villager v=world.spawn(new Location(world,npc.x,npc.y,npc.z,(float)npc.yaw,0),Villager.class,villager->{
-            villager.setAI(false);villager.setInvulnerable(true);villager.setSilent(true);villager.setPersistent(false);villager.setCollidable(false);
+            villager.setAI(false);villager.setGravity(false);villager.setInvulnerable(true);villager.setSilent(true);villager.setPersistent(false);villager.setCollidable(false);
             villager.setProfession(Arena.profession(npc.shop));
             villager.customName(Text.mm("<yellow><bold>"+GameMap.shopLabel(npc.shop)+"</bold></yellow> <gray>• clic droit : sélectionner"));
             villager.setCustomNameVisible(true);villager.setGlowing(npc==selected);
@@ -177,7 +177,8 @@ final class Editor implements Listener {
         selected=npc;refresh();Text.click(p);
         Text.send(p,"<yellow>PNJ sélectionné :</yellow> <white>"+GameMap.shopLabel(npc.shop)+"</white> "
             +button("Déplacer ici","/map pnj deplacer","aqua","Vers ta position et ton orientation")+" "+button("Supprimer","/map pnj supprimer","red","Supprimer ce PNJ")
-            +" "+button("Boutique suivante","/map pnj boutique "+GameMap.NPC_SHOPS.get((GameMap.NPC_SHOPS.indexOf(npc.shop)+1)%GameMap.NPC_SHOPS.size()),"gold","Changer la catégorie vendue"));
+            +" "+button("Boutique suivante","/map pnj boutique "+GameMap.NPC_SHOPS.get((GameMap.NPC_SHOPS.indexOf(npc.shop)+1)%GameMap.NPC_SHOPS.size()),"gold","Changer la catégorie vendue")
+            +" "+button("▲ ½","/map pnj hauteur monter","aqua","Monter d’un demi-bloc")+" "+button("▼ ½","/map pnj hauteur descendre","aqua","Descendre d’un demi-bloc (à moitié dans un bloc)"));
     }
     @EventHandler public void place(BlockPlaceEvent e) {
         if(!e.getBlock().getWorld().equals(plugin.world))return; // Template blocks are scratch work.
@@ -203,6 +204,10 @@ final class Editor implements Listener {
     @EventHandler public void mobs(CreatureSpawnEvent e){if(e.getSpawnReason()!=CreatureSpawnEvent.SpawnReason.CUSTOM)e.setCancelled(true);}
 
     // ------------------------------------------------------------------ menu
+    private ItemStack heightIcon(boolean has) {
+        return Menus.icon(Material.SMOOTH_SANDSTONE_SLAB,has?"<aqua>Hauteur du PNJ sélectionné : <white>"+String.format(Locale.ROOT,"%.1f",selected.y):"<dark_gray>Aucun PNJ sélectionné",
+            "<yellow>Clic gauche : monter d’½ bloc","<yellow>Clic droit : descendre d’½ bloc","<gray>Pour un PNJ à moitié dans un bloc.");
+    }
     private void templateMenu(Player p) {
         Menus.Gui g=new Menus.Gui(4,"<dark_gray>Éditeur •</dark_gray> <aqua><bold>Île modèle</bold></aqua>");
         g.set(4,Menus.icon(Material.BOOK,"<aqua><bold>Île modèle","<gray>Copiée depuis : <white>"+templateSource,"<gray>PNJ : <white>"+templateNpcs.size(),
@@ -214,6 +219,7 @@ final class Editor implements Listener {
         boolean has=selected!=null;
         g.set(15,Menus.icon(Material.LEAD,has?"<aqua>Déplacer le PNJ sélectionné ici":"<dark_gray>Aucun PNJ sélectionné","<gray>Clic droit sur un PNJ pour le sélectionner."),()->run(p,"pnj","deplacer"));
         g.set(16,Menus.icon(Material.LAVA_BUCKET,has?"<red>Supprimer le PNJ sélectionné":"<dark_gray>Aucun PNJ sélectionné"),()->run(p,"pnj","supprimer"));
+        g.set(22,heightIcon(has),click->run(p,"pnj","hauteur",click.isRightClick()?"descendre":"monter"));
         g.set(29,Menus.icon(Material.EMERALD_BLOCK,"<green><bold>Appliquer à toutes les îles","<gray>"+map.beds.size()+" île(s) : leurs PNJ sont remplacés.","<gray>Les générateurs sont recalculés (ender chests).","<gray>Retour sur la map ensuite."),()->{p.closeInventory();run(p,"ile","appliquer");});
         g.set(33,Menus.icon(Material.OAK_DOOR,"<red>Revenir sans appliquer","<gray>Les changements de l’île modèle sont perdus."),()->{p.closeInventory();run(p,"ile","retour");});
         g.frame().open(p);
@@ -237,6 +243,7 @@ final class Editor implements Listener {
         boolean has=selected!=null;
         g.set(24,Menus.icon(Material.LEAD,has?"<aqua>Déplacer le PNJ sélectionné ici":"<dark_gray>Aucun PNJ sélectionné","<gray>Clic droit sur un PNJ pour le sélectionner."),()->run(p,"pnj","deplacer"));
         g.set(25,Menus.icon(Material.LAVA_BUCKET,has?"<red>Supprimer le PNJ sélectionné":"<dark_gray>Aucun PNJ sélectionné"),()->run(p,"pnj","supprimer"));
+        g.set(39,heightIcon(has),click->run(p,"pnj","hauteur",click.isRightClick()?"descendre":"monter"));
         GameMap.Bed here=map.islandOf(p.getLocation().getX(),p.getLocation().getZ());
         g.set(28,Menus.icon(Material.STRUCTURE_BLOCK,"<green><bold>Configurer l’île modèle",
             "<gray>T’envoie sur une copie d’une île, hors de la map :","<white>"+(here!=null?GameMap.bedLabel(here):"le spawn orange (ou le premier lit)"),
@@ -487,6 +494,15 @@ final class Editor implements Listener {
                 if(selected==null)throw new IllegalArgumentException("Clic droit sur un PNJ pour le sélectionner");
                 if(!GameMap.NPC_SHOPS.contains(args[2]))throw new IllegalArgumentException("Boutique : blocs, armes, armures, equipement, tout");
                 selected.shop=args[2];done.run();Text.ok(p,"<green>Boutique : "+GameMap.shopLabel(args[2])+".");
+            }
+            case "hauteur" -> {
+                // Lets a shop stand half sunk in a block, which "Déplacer ici" (player position) cannot do.
+                if(selected==null)throw new IllegalArgumentException("Clic droit sur un PNJ pour le sélectionner");
+                double delta=switch(args.length>2?args[2]:""){case "monter"->0.5;case "descendre"->-0.5;default->Double.parseDouble(args[2]);};
+                if(Math.abs(delta)>16)throw new IllegalArgumentException("Décalage de 16 blocs maximum");
+                selected.y+=delta;done.run();
+                Text.ok(p,"<green>PNJ à y = "+String.format(Locale.ROOT,"%.2f",selected.y)+"</green> <gray>(pieds à "+String.format(Locale.ROOT,"%.2f",selected.y-Math.floor(selected.y))+" dans le bloc "+(int)Math.floor(selected.y)+").</gray> "
+                    +button("▲ ½","/map pnj hauteur monter","aqua","Monter d’un demi-bloc")+" "+button("▼ ½","/map pnj hauteur descendre","aqua","Descendre d’un demi-bloc"));
             }
             default -> {
                 if(!GameMap.NPC_SHOPS.contains(args[1]))throw new IllegalArgumentException("Boutique : blocs, armes, armures, equipement, tout");
