@@ -34,7 +34,7 @@
   {
     "id": "pickaxe_2",
     "category": "blocs",
-    "material": "IRON_PICKAXE",
+    "material": "STONE_PICKAXE",
     "cost": {
       "IRON_INGOT": 3
     },
@@ -47,7 +47,7 @@
   {
     "id": "pickaxe_1",
     "category": "blocs",
-    "material": "IRON_PICKAXE",
+    "material": "STONE_PICKAXE",
     "cost": {
       "IRON_INGOT": 1
     },

@@ -189,7 +189,7 @@ final class Arena implements Listener {
     private void resource(Location loc,Material type) {
         int count=plugin.world.getNearbyEntities(loc,2,2,2).stream().filter(e->e instanceof Item i&&i.getItemStack().getType()==type).mapToInt(e->((Item)e).getItemStack().getAmount()).sum();
         if(count<plugin.items.seconds("generator_cap")){
-            Item drop=plugin.world.dropItem(loc,new ItemStack(type));drop.setVelocity(new Vector());
+            Item drop=plugin.world.dropItem(loc,RushItems.named(new ItemStack(type)));drop.setVelocity(new Vector());
             plugin.event("resource_spawn",Map.of("material",type.name(),"elapsed_seconds",generatorTicks/20.0,"at",List.of(loc.getX(),loc.getY(),loc.getZ())),true);
         }
     }
@@ -358,6 +358,8 @@ final class Arena implements Listener {
         Block b=e.getBlock();Player p=e.getPlayer();
         if(!playing(p)){e.setCancelled(true);return;}
         if(b.getY()>map.maxY||b.getY()<map.minY){e.setCancelled(true);Text.actionBar(p,"<red>Limite de construction ("+map.minY+" à "+map.maxY+")");return;}
+        GameMap.Bed under=map.bedOf(b.getRelative(org.bukkit.block.BlockFace.DOWN));
+        if(under!=null&&under.main()){e.setCancelled(true);Text.actionBar(p,"<red>Impossible de poser un bloc sur un lit de spawn");return;}
         placed.add(key(b));
     }
     @EventHandler(priority=EventPriority.MONITOR) public void placeLog(BlockPlaceEvent e){plugin.event("block_place",Map.of("player",e.getPlayer().getUniqueId().toString(),"block",key(e.getBlock()),"material",e.getBlock().getType().name(),"cancelled",e.isCancelled()),true);}
@@ -369,6 +371,8 @@ final class Arena implements Listener {
         if(MINEABLE.contains(b.getType())){mined.putIfAbsent(key(b),b.getBlockData().clone());return;}
         e.setCancelled(true);
     }
+    /** Broken blocks drop under the same name as bought ones. */
+    @EventHandler public void blockDrops(BlockDropItemEvent e){for(Item item:e.getItems())item.setItemStack(RushItems.named(item.getItemStack()));}
     private void placeBed(BedState b){Layout.placeBed(map.foot(plugin.world,b.node),b.node.face(),b.owner);}
     private void removeBed(BedState b) {
         if(!b.active)return;
@@ -410,7 +414,7 @@ final class Arena implements Listener {
         for(var reward:rewards.entrySet())for(int i=0;i<points.size();i++) {
             int amount=RushRules.rewardShare(reward.getValue().getAsInt(),points.size(),i);
             if(amount==0)continue;
-            Item item=plugin.world.dropItem(points.get(i),new ItemStack(Material.valueOf(reward.getKey()),amount));
+            Item item=plugin.world.dropItem(points.get(i),RushItems.named(new ItemStack(Material.valueOf(reward.getKey()),amount)));
             item.setVelocity(new Vector());
         }
         broadcast("<gold><bold>BOOM !</bold></gold> <yellow>Lit intermédiaire détruit par "+breaker.getName()+" ! Objets supplémentaires au spawn de l’équipe");

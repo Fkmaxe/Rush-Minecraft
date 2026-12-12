@@ -8,7 +8,7 @@ Le « Smooth Sandstone » du client 1.9.4 est le matériau moderne `CUT_SANDSTON
 
 - À chaque apparition : **20 smooth sandstone (grès lisses)**, une **pioche en fer Efficacité III**, un casque, un pantalon et des bottes en cuir à la couleur de l’équipe. Aucun plastron ni épée gratuits.
 - Bottes : **Chute amortie III au premier spawn**, puis **Chute amortie II** aux réapparitions. Dans le best-of existant, le premier spawn est réinitialisé à chaque manche.
-- Pioche de départ : **250 utilisations provisoires**, soit la durabilité normale du fer. La valeur historique reste à confirmer ; réglage `starter_pickaxe_uses`.
+- Pioche de départ : **25 utilisations** ; réglage `starter_pickaxe_uses`.
 - Mort dans le vide au plus tard à **Y=0** (environ 4 secondes de chute depuis les îles), même avec des cœurs supplémentaires. La hauteur de vide d’une carte ne s’applique que si elle est plus basse.
 - Tout l’équipement tombe à la mort, y compris armes, pioches et plastron, sauf les trois pièces de cuir gratuites. Rien d’acheté n’est automatiquement rendu au respawn. Les objets sont **éparpillés sur le carré de 3×3 blocs autour de l’endroit de la mort**, sans projection aléatoire. Les objets au sol **résistent aux explosions**, y compris le stuff tombé à la mort et les ressources des spawners. Ils restent ramassables ; leur expiration normale à 60 secondes et leur perte dans le vide restent actives.
 - Réapparition après **5 secondes**, si l’équipe possède encore son **lit de spawn**. Les autres lits ne permettent jamais de réapparaître. Pendant l’attente, le joueur est déjà sur son lit, **invisible pour tous** (sans effet d’invisibilité), immobile et intouchable ; il n’est pas spectateur. Un joueur éliminé, lui, devient spectateur.
@@ -57,8 +57,8 @@ La carte MDT fournit ces quatre spécialistes sur chacune des huit îles avec li
 | Grès lisse | 4 blocs | 1 bronze |
 | Pierre de l’End | 1 bloc | 4 bronze |
 | Pioche III | Fer, Efficacité III | 1 or |
-| Pioche II — signalée « ! » | Fer, Efficacité II | 3 fer |
-| Pioche I — signalée « ! » | Fer, Efficacité I | 1 fer |
+| Pioche II — signalée « ! » | Pierre, Efficacité II | 3 fer |
+| Pioche I — signalée « ! » | Pierre, Efficacité I | 1 fer |
 
 Les deux offres signalées « ! » sont incluses selon les valeurs fournies ; le sens de ce marqueur reste à confirmer.
 
@@ -90,7 +90,7 @@ L’icône est en fer, mais **les trois plastrons vendus sont en cuir**, teinté
 | Armure II | Plastron en cuir, Protection I | 2 fer |
 | Armure III | Plastron en cuir, Protection II | 1 or |
 
-Le catalogue contient **17 offres**, dont les deux prix de TNT. Un plastron obtenu par échange est remis comme objet : il peut être équipé normalement, conservé ou échangé à nouveau. Une armure ramassée va dans l’inventaire : **le joueur l’équipe lui-même**. Le commerce natif contrôle les deux ingrédients et la place pour récupérer le résultat, sans achat instantané au clic sur une icône. Choisir un échange **ne remplit pas les cases** : le joueur y met les ressources à la main ou par **Maj + clic** depuis son inventaire. Le Tavernier propose la nourriture en premier. Les outils, armes et plastrons achetés restent incassables selon le réglage antérieur du projet ; leur durabilité n’a pas été précisée dans la nouvelle liste. La pioche gratuite et le briquet ont, eux, une durabilité limitée.
+Le catalogue contient **17 offres**, dont les deux prix de TNT. **Tous les objets portent un nom** : le kit de départ (« Casque de départ », « Pioche de départ »…), les objets achetés (« Épée II », « Armure I »…) et, avec un nom unique par type, les ressources (Bronze, Fer, Or, Diamant), les blocs (Grès lisse, Pierre de l’End, TNT) et la nourriture. Un même objet a le même nom qu’il vienne de la boutique, du kit, d’un générateur ou d’un bloc cassé, donc les piles se regroupent. Un plastron obtenu par échange est remis comme objet : il peut être équipé normalement, conservé ou échangé à nouveau. Une armure ramassée va dans l’inventaire : **le joueur l’équipe lui-même**. Le commerce natif contrôle les deux ingrédients et la place pour récupérer le résultat, sans achat instantané au clic sur une icône. Choisir un échange **ne remplit pas les cases** : le joueur y met les ressources à la main ou par **Maj + clic** depuis son inventaire. Le Tavernier propose la nourriture en premier. Les outils, armes et plastrons achetés restent incassables selon le réglage antérieur du projet ; leur durabilité n’a pas été précisée dans la nouvelle liste. La pioche gratuite et le briquet ont, eux, une durabilité limitée.
 
 ## Générateurs
 
@@ -112,7 +112,7 @@ Les éléments suivants existaient déjà et ne sont pas redéfinis par la liste
 - MDT 1v1/2v2/3v3/4v4, carte à 9 îles et 8 lits, best-of 3 configurable.
 - TNT adverse nécessaire pour détruire un lit ; lit allié protégé. Les lits intermédiaires sont détruits définitivement pour la manche et n’ouvrent aucun point de réapparition. Seul le lit de spawn de l’équipe, tant qu’il est actif, permet de réapparaître.
 - Aucune limite de TNT allumées en même temps (`max_tnt_per_team: 0`), mèche vanilla de 4 secondes, propulsion TNT sans dégâts directs d’explosion. Dégâts de chute actifs.
-- Les blocs posés par les joueurs se cassent, ainsi que le grès lisse (`SMOOTH_SANDSTONE`, `CUT_SANDSTONE`) et la pierre de l’End de la carte ; ces derniers sont remis en place à la manche suivante. Les points de réapparition peuvent être bloqués.
+- Les blocs posés par les joueurs se cassent, ainsi que le grès lisse (`SMOOTH_SANDSTONE`, `CUT_SANDSTONE`) et la pierre de l’End de la carte ; ces derniers sont remis en place à la manche suivante. Aucun bloc ne peut être posé sur les deux blocs juste au-dessus d’un lit de spawn ; autour, rien n’est interdit.
 - Pas de dégâts alliés, combat sans cooldown moderne ; coefficients PvP dans `config/settings.json`.
 - Les parties se jouent toujours de nuit (heure fixe 18000, minuit), sans cycle jour/nuit ni météo. Le lobby et l’éditeur restent de jour.
 - Faim active pendant la partie pour les joueurs en jeu (jauge pleine à chaque apparition) ; désactivée au lobby, dans l’éditeur et pour les spectateurs. Le Tavernier vend des steaks.
@@ -130,6 +130,6 @@ Recompiler puis redémarrer le réseau pour appliquer les changements aux nouvel
 
 ## Points à confirmer
 
-1. Durabilité exacte de la pioche de départ (250 utilisations provisoires).
+1. Durabilité de la pioche de départ : 25 utilisations (confirmée le 13 décembre 2026).
 2. Sens des « ! » devant les pioches I et II (offres présentes pour l’instant).
 3. Confirmer l’interprétation du diamant (premier à 3:00, puis toutes les 5 minutes) et du premier spawn Chute amortie III à chaque manche.

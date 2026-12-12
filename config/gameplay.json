@@ -25,7 +25,7 @@
   "allow_bow": false,
   "max_pearls_per_life": 1,
   "starter_blocks": 20,
-  "starter_pickaxe_uses": 250,
+  "starter_pickaxe_uses": 25,
   "starter_feather_falling": 2,
   "first_spawn_feather_falling": 3,
   "heart_bonus_cap": 8,

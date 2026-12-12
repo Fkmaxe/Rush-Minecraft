@@ -84,12 +84,27 @@ final class RushItems implements Listener {
     boolean starter(ItemStack stack){return stack!=null&&stack.hasItemMeta()&&stack.getItemMeta().getPersistentDataContainer().has(starterKey);}
     int tier(ItemStack stack){return stack==null||!stack.hasItemMeta()?0:stack.getItemMeta().getPersistentDataContainer().getOrDefault(tierKey,PersistentDataType.INTEGER,0);}
 
+    /** One display name per plain material (resources, blocks, food): every source uses it, so stacks keep merging. */
+    static final Map<Material,String> NAMES=Map.ofEntries(
+        Map.entry(Material.BRICK,"<#d08a4b>Bronze"),Map.entry(Material.IRON_INGOT,"<white>Fer"),
+        Map.entry(Material.GOLD_INGOT,"<yellow>Or"),Map.entry(Material.DIAMOND,"<aqua>Diamant"),
+        Map.entry(Material.CUT_SANDSTONE,"<white>Grès lisse"),Map.entry(Material.SMOOTH_SANDSTONE,"<white>Grès lisse"),
+        Map.entry(Material.END_STONE,"<white>Pierre de l’End"),Map.entry(Material.OBSIDIAN,"<white>Obsidienne"),
+        Map.entry(Material.TNT,"<red>TNT"),Map.entry(Material.COOKED_BEEF,"<white>Steak"),
+        Map.entry(Material.GOLDEN_APPLE,"<gold>Pomme dorée"),Map.entry(Material.FLINT_AND_STEEL,"<white>Briquet"),
+        Map.entry(Material.ENDER_PEARL,"<white>Perle de l’Ender"),Map.entry(Material.ARROW,"<white>Flèche"),
+        Map.entry(Material.ORANGE_TERRACOTTA,"<gold>Terre cuite orange"),Map.entry(Material.PINK_TERRACOTTA,"<light_purple>Terre cuite rose"));
+    static ItemStack named(ItemStack stack) {
+        String name=NAMES.get(stack.getType());ItemMeta meta=stack.getItemMeta();
+        if(name==null||meta==null)return stack;
+        meta.displayName(Text.item(name));stack.setItemMeta(meta);return stack;
+    }
     ItemStack create(Offer offer,int side) {
         Material material=offer.definition.has("team_color")&&offer.material==Material.TERRACOTTA?(side==0?Material.ORANGE_TERRACOTTA:Material.PINK_TERRACOTTA):offer.material;
         ItemStack stack=new ItemStack(material,offer.amount);ItemMeta meta=stack.getItemMeta();
-        // Building blocks remain vanilla so placed-block drops stack with bought blocks.
-        if(material.isBlock())return stack;
-        meta.displayName(Text.item("<white>"+offer.label));
+        // Blocks carry only their material name, so bought, starter and broken blocks stack together.
+        if(material.isBlock())return named(stack);
+        meta.displayName(Text.item(NAMES.getOrDefault(material,"<white>"+offer.label)));
         meta.getPersistentDataContainer().set(itemKey,PersistentDataType.STRING,offer.id);
         JsonObject d=offer.definition;
         if(d.has("armor_tier"))meta.getPersistentDataContainer().set(tierKey,PersistentDataType.INTEGER,d.get("armor_tier").getAsInt());
@@ -104,25 +119,26 @@ final class RushItems implements Listener {
         if(meta instanceof Damageable damageable&&d.has("uses"))damageable.setDamage(offer.material.getMaxDurability()-d.get("uses").getAsInt());
         stack.setItemMeta(meta);return stack;
     }
-    ItemStack starter(Material material,int side,int protection) {
+    ItemStack starter(Material material,int side,int protection,String name) {
         ItemStack stack=new ItemStack(material);ItemMeta meta=stack.getItemMeta();meta.setUnbreakable(true);
+        meta.displayName(Text.item("<white>"+name));
         meta.getPersistentDataContainer().set(starterKey,PersistentDataType.BYTE,(byte)1);
         if(meta instanceof LeatherArmorMeta leather)leather.setColor(side==0?Color.ORANGE:Color.fromRGB(0xF38BAA));
         if(protection>0)meta.addEnchant(Enchantment.PROTECTION,protection,true);
         stack.setItemMeta(meta);return stack;
     }
     void equipStarter(Player p,int side,boolean firstSpawn) {
-        ItemStack boots=starter(Material.LEATHER_BOOTS,side,0);
+        ItemStack boots=starter(Material.LEATHER_BOOTS,side,0,"Bottes de départ");
         boots.addUnsafeEnchantment(Enchantment.FEATHER_FALLING,seconds(firstSpawn?"first_spawn_feather_falling":"starter_feather_falling"));
         p.getInventory().setBoots(boots);
-        p.getInventory().setLeggings(starter(Material.LEATHER_LEGGINGS,side,0));
-        p.getInventory().setHelmet(starter(Material.LEATHER_HELMET,side,0));
+        p.getInventory().setLeggings(starter(Material.LEATHER_LEGGINGS,side,0,"Pantalon de départ"));
+        p.getInventory().setHelmet(starter(Material.LEATHER_HELMET,side,0,"Casque de départ"));
         ItemStack pickaxe=new ItemStack(Material.IRON_PICKAXE);
         pickaxe.addUnsafeEnchantment(Enchantment.EFFICIENCY,3);
-        Damageable meta=(Damageable)pickaxe.getItemMeta();
+        Damageable meta=(Damageable)pickaxe.getItemMeta();meta.displayName(Text.item("<white>Pioche de départ"));
         meta.setDamage(Material.IRON_PICKAXE.getMaxDurability()-seconds("starter_pickaxe_uses"));pickaxe.setItemMeta(meta);
         p.getInventory().setItem(0,pickaxe);
-        if(seconds("starter_blocks")>0)p.getInventory().setItem(1,new ItemStack(Material.CUT_SANDSTONE,seconds("starter_blocks")));
+        if(seconds("starter_blocks")>0)p.getInventory().setItem(1,named(new ItemStack(Material.CUT_SANDSTONE,seconds("starter_blocks"))));
     }
     static int amount(Player p,Material material){return Arrays.stream(p.getInventory().getStorageContents()).filter(Objects::nonNull).filter(i->i.isSimilar(new ItemStack(material))).mapToInt(ItemStack::getAmount).sum();}
     String price(Offer offer,String mode){return String.join(" + ",offer.cost(mode).entrySet().stream().map(e->e.getValue()+" "+Menus.currency(e.getKey())).toList());}
