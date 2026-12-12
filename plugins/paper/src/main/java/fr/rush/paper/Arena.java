@@ -572,7 +572,10 @@ final class Arena implements Listener {
     @EventHandler public void respawn(PlayerRespawnEvent e) {
         Player p=e.getPlayer();if(!sides.containsKey(p.getUniqueId()))return;
         e.setRespawnLocation(eliminated.contains(p.getUniqueId())?mid():Optional.ofNullable(respawnPoint(side(p))).orElse(mid()));
+        // Hidden before the body is sent again, so the others never see it, not even for one tick.
+        if(state.equals("running")&&!eliminated.contains(p.getUniqueId())){respawning.add(p.getUniqueId());for(Player other:Bukkit.getOnlinePlayers())if(!other.equals(p))other.hidePlayer(plugin,p);}
         Bukkit.getScheduler().runTask(plugin,()-> {
+            if(concealed(p)&&(eliminated.contains(p.getUniqueId())||!state.equals("running")))reveal(p);
             if(eliminated.contains(p.getUniqueId())){p.setGameMode(GameMode.SPECTATOR);if(state.equals("running"))Text.title(p,"<red><bold>ÉLIMINÉ","<gray>Tu peux observer la fin de la partie",5,60,10);return;}
             if(!state.equals("running")){p.setGameMode(GameMode.SPECTATOR);return;}
             conceal(p);
@@ -587,6 +590,7 @@ final class Arena implements Listener {
             },delay*20L);
         });
     }
+    boolean concealed(Player p){return respawning.contains(p.getUniqueId());}
     private void conceal(Player p) {
         respawning.add(p.getUniqueId());
         p.setGameMode(GameMode.ADVENTURE);p.setInvulnerable(true);p.setCollidable(false);

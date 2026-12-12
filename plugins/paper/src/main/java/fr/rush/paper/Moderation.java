@@ -52,11 +52,12 @@ final class Moderation implements Listener {
             else if(isVanished(p))Text.actionBar(p,"<aqua>Vanish actif</aqua> <dark_gray>•</dark_gray> <gray>invisible des joueurs • /vanish • /staff");
         }
     }
-    /** Vanished staff are hidden (TAB included) from everyone except other staff members. */
+    /** Vanished staff are hidden (TAB included) from everyone except other staff members.
+     *  A player waiting to respawn stays hidden too: this refresh runs every second and must not reveal him. */
     private void apply() {
         for(Player viewer:Bukkit.getOnlinePlayers())for(Player target:Bukkit.getOnlinePlayers()) {
             if(viewer==target)continue;
-            boolean hide=isVanished(target)&&!isStaff(viewer);
+            boolean hide=(isVanished(target)&&!isStaff(viewer))||(plugin.arena!=null&&plugin.arena.concealed(target));
             if(hide&&viewer.canSee(target))viewer.hidePlayer(plugin,target);
             else if(!hide&&!viewer.canSee(target))viewer.showPlayer(plugin,target);
         }
