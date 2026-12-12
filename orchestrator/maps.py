@@ -95,6 +95,21 @@ def merge_generators(generators, beds):
     return out + [{'x': gr['x'], 'y': gr['y'], 'z': gr['z'], 'type': 'tout'} for gr in groups]
 
 
+def demote_extra_spawns(m):
+    """Only one spawn bed per team: the one nearest the team's start; the others become normal islands.
+    Older MDT maps had two spawn beds per team."""
+    beds = [b for b in m.get('beds', []) if isinstance(b, dict)]
+    for side in (0, 1):
+        mains = [b for b in beds if b.get('type') == 'main' and b.get('owner') == side]
+        if len(mains) < 2:
+            continue
+        start = (m.get('spawns') or [None, None])[side] or mains[0].get('spawn') or [mains[0]['x'], 0, mains[0]['z']]
+        keep = min(mains, key=lambda b: (b['x'] + .5 - start[0]) ** 2 + (b['z'] + .5 - start[2]) ** 2)
+        for bed in mains:
+            if bed is not keep:
+                bed['type'], bed['owner'] = 'island', -1
+
+
 def upgrade(m):
     """Maps saved before MDT had exactly one [x, y, z, facing] bed per team: make them main beds.
     Typed generators (before the single generator kind) are merged, one per island."""
@@ -103,6 +118,7 @@ def upgrade(m):
         m['beds'] = [{'id': SIDES[side], 'type': 'main', 'owner': side, 'x': bed[0], 'y': bed[1], 'z': bed[2],
                       'facing': bed[3], 'spawn': m['spawns'][side]}
                      for side, bed in enumerate(beds) if bed is not None]
+    demote_extra_spawns(m)
     m['generators'] = merge_generators(m.get('generators', []), m.get('beds', []))
     m['modes'] = [mode for mode in MODES if mode in m.get('modes', [])] or list(MODES)
     return m
@@ -147,6 +163,9 @@ def sanitize(name, data):
         out['beds'].append({'id': bed['id'], 'type': bed['type'], 'owner': bed['owner'],
                             **{k: int(_number(bed[k])) for k in ('x', 'y', 'z')}, 'facing': bed['facing'],
                             'spawn': [_number(v) for v in bed['spawn']]})
+    for side in (0, 1):
+        if sum(b['type'] == 'main' and b['owner'] == side for b in out['beds']) > 1:
+            raise ValueError(f'Un seul lit de spawn {SIDE_LABELS[side]}')
     for npc in data.get('npcs', [])[:MAX_ENTRIES]:
         if npc.get('shop') not in NPC_SHOPS or npc.get('side') not in (-1, 0, 1):
             raise ValueError('PNJ invalide')

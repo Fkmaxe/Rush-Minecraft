@@ -21,11 +21,11 @@ Une TNT allumée porte une étiquette qui la suit, affichant le temps restant av
 
 Le feu est désactivé : le briquet sert à allumer les TNT, sans poser de feu. La combustion et les dégâts de feu/lave sont désactivés.
 
-**Un lit détruit reste détruit jusqu’à la fin de la manche**, qu’il soit de départ ou intermédiaire. Il ne change jamais de propriétaire. Seuls les lits de départ de l’équipe comptent pour sa survie : une fois tous perdus, ses joueurs encore vivants continuent, mais leur prochaine mort les élimine. Le respawn choisit une base de départ dont le lit est encore actif, en priorité la plus proche du spawn initial.
+**Un lit détruit reste détruit jusqu’à la fin de la manche**, qu’il soit de départ ou intermédiaire. Il ne change jamais de propriétaire. Chaque équipe n’a **qu’un lit de spawn** ; c’est le seul qui permet de réapparaître et qui compte pour sa survie : une fois perdu, ses joueurs encore vivants continuent, mais leur prochaine mort les élimine. Les autres îles (6 sur MDT) ont un lit normal.
 
 Chaque lit détruit donne **2 cœurs permanents supplémentaires à l’équipe**, jusqu’à **4 cœurs supplémentaires maximum** : 10 → 12 → 14 cœurs. Ils persistent à travers les morts, puis sont remis à zéro à la manche suivante. Les réglages utilisent les points de vie : `heart_bonus: 4`, `heart_bonus_cap: 8`.
 
-À partir du troisième lit détruit par l’équipe, chaque nouveau lit intermédiaire détruit offre **8 TNT au total à l’équipe**, en plus du plafond de cœurs déjà atteint. Réglage actif : `extra_bed_rewards: {"TNT": 8}`. Les TNT sont réparties entre les générateurs de ses îles de spawn : **4 TNT sur chacune des deux bases** de la carte MDT, toutes sur l’unique île de spawn d’une carte faite avec l’éditeur. Si l’équipe n’a aucun générateur sur une île de spawn, les 8 TNT apparaissent à son spawn initial.
+À partir du troisième lit détruit par l’équipe, chaque nouveau lit intermédiaire détruit offre **8 TNT au total à l’équipe**, en plus du plafond de cœurs déjà atteint. Réglage actif : `extra_bed_rewards: {"TNT": 8}`. Les TNT apparaissent sur le ou les générateurs de son île de spawn (partagées entre eux s’il y en a plusieurs). Si l’île de spawn n’a aucun générateur, les 8 TNT apparaissent au spawn initial de l’équipe.
 
 Le message affiché est :
 
@@ -100,7 +100,7 @@ Le catalogue contient **16 offres**, dont les deux prix de TNT. Un plastron obte
 | Or | 1 minute | Après 1 minute |
 | Diamant | 5 minutes | Premier à 3 minutes, uniquement sur les îles de spawn |
 
-Interprétation retenue pour le diamant : **3:00, 8:00, 13:00…** depuis le début de la manche. Les compteurs repartent de zéro entre les manches. Il n’existe qu’**un seul type de générateur** (depuis le 12 décembre 2026) : chacun produit bronze, fer et or à ces cadences. Ceux des îles de spawn produisent en plus le diamant et reçoivent les bonus liés aux lits. Sur MDT, chaque île et le mid ont donc bronze, fer et or ; seules les bases ont le diamant.
+Interprétation retenue pour le diamant : **3:00, 8:00, 13:00…** depuis le début de la manche. Les compteurs repartent de zéro entre les manches. Il n’existe qu’**un seul type de générateur** (depuis le 12 décembre 2026) : chacun produit bronze, fer et or à ces cadences. Ceux des îles de spawn produisent en plus le diamant et reçoivent les bonus liés aux lits. Sur MDT (2 îles de spawn, 6 îles normales et le mid), chaque île et le mid ont donc bronze, fer et or ; seules les 2 îles de spawn ont le diamant. Les cartes enregistrées avec deux lits de spawn pour une même équipe sont corrigées au chargement : seul celui le plus proche du départ reste un spawn.
 
 L’éditeur place un générateur au-dessus de chaque ender chest. Un générateur appartient à l’île du lit le plus proche, à moins de 24 blocs ; il est « de spawn » si ce lit est un lit de spawn. Les générateurs typés des anciennes cartes (dont `maps/mdt/map.json`) sont fusionnés au chargement : un seul par île, à l’emplacement du bronze, et un par groupe hors des îles. Les cadences par générateur n’existent plus : seules celles de `generator_seconds` comptent.
 
@@ -109,7 +109,7 @@ L’éditeur place un générateur au-dessus de chaque ender chest. Un générat
 Les éléments suivants existaient déjà et ne sont pas redéfinis par la liste fournie :
 
 - MDT 1v1/2v2/3v3/4v4, carte à 9 îles et 8 lits, best-of 3 configurable.
-- TNT adverse nécessaire pour détruire un lit ; lit allié protégé. Les lits intermédiaires sont détruits définitivement pour la manche et n’ouvrent aucun point de réapparition. Seuls les lits de départ encore actifs permettent de réapparaître.
+- TNT adverse nécessaire pour détruire un lit ; lit allié protégé. Les lits intermédiaires sont détruits définitivement pour la manche et n’ouvrent aucun point de réapparition. Seul le lit de spawn de l’équipe, tant qu’il est actif, permet de réapparaître.
 - Deux TNT allumées simultanément par équipe, mèche vanilla de 4 secondes, propulsion TNT sans dégâts directs d’explosion. Dégâts de chute actifs.
 - Pas de dégâts alliés ni de faim, combat sans cooldown moderne ; coefficients PvP dans `config/settings.json`.
 - Drops supprimés après 60 secondes ; plafond de 64 ressources proches par matériau.

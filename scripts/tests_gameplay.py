@@ -1,6 +1,6 @@
 """Rush MDT assertions exercised through real 1.9.4 clients by smoke_network.py.
 
-The match runs on the built-in MDT map (maps/mdt): 4 main bases, 4 neutral islands, a mid.
+The match runs on the built-in MDT map (maps/mdt): 2 spawn bases (one per team), 6 normal islands, a mid.
 Bots have no physics: positions are set with console teleports.
 """
 import json
@@ -270,10 +270,10 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
 
     # ---------------------------------------------------------------- beds
     console('give RushBotA minecraft:flint_and_steel'); heal('RushBotA')
-    lx,lz=spot(own[1],2)
+    lx,lz=spot(own[0],2)
     console(f'summon minecraft:item {lx+.5} 64.5 {lz+.5} {{Item:{{id:"minecraft:iron_shovel",count:1}}}}')
-    ignite(own[1])
-    blast = wait_for(lambda: next((e for e in events() if e['event'] == 'tnt_explode' and own[1]['id'] in e['beds']), None), timeout=8, label='blast reaches own bed')
+    ignite(own[0])
+    blast = wait_for(lambda: next((e for e in events() if e['event'] == 'tnt_explode' and own[0]['id'] in e['beds']), None), timeout=8, label='blast reaches own bed')
     time.sleep(.5)
     assert not any(e['event'] in ('bed_destroyed', 'bed_captured') for e in events()), 'own bed hit by ally TNT'
     assert any(e['event']=='item_explosion_protected' and e['material']=='IRON_SHOVEL' for e in events()), 'TNT did not exercise loot protection'
@@ -293,11 +293,11 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     assert any(at('RushBotA',bed) for bed in own), exchange('state')['position']
     tp('RushBotA',flank);time.sleep(.5)
     assert exchange('block',position=[flank['x'],flank['y'],flank['z']])['name']=='air'
-    print('PASS neutral bed stays destroyed; respawn remains on an initial base',flush=True)
+    print('PASS neutral bed stays destroyed; respawn remains on the spawn base',flush=True)
     console('give RushBotA minecraft:flint_and_steel')
     ignite(flank);time.sleep(4.5)
     assert sum(e['event']=='bed_destroyed' and e['bed']==flank['id'] for e in events())==1
-    # B destroys a neutral bed, which must not save B after both starting beds are lost.
+    # B destroys a neutral bed, which must not save B after its spawn bed is lost.
     neutral=next(b for b in mdt['beds'] if b['type']=='rear')
     console('give RushBotB minecraft:flint_and_steel');ignite(neutral,actor='RushBotB')
     wait_for(lambda:last('bed_destroyed',bed=neutral['id']),timeout=10)
@@ -360,7 +360,7 @@ def check_bed_rewards(exchange, console, events, core, mid, wait_for):
     merged = upgrade(json.loads(json.dumps(mdt)))
     bases = [g for g in merged['generators']
              if (bed := island_of(merged['beds'], g['x'], g['z'])) and bed['type'] == 'main' and bed['owner'] == side]
-    assert len(bases) == 2
+    assert len(bases) == 1
     console('give RushBotA minecraft:flint_and_steel')
     for number, bed in enumerate((b for b in mdt['beds'] if b['type'] != 'main'), 1):
         fx, fz = FACING[bed['facing']]
@@ -382,10 +382,10 @@ def check_bed_rewards(exchange, console, events, core, mid, wait_for):
             before = sum(i['count'] for i in exchange('state')['items'] if i['name']=='tnt')
             console(f"tp @e[type=minecraft:item,x={gen['x']},y={gen['y']},z={gen['z']},distance=..3,nbt={{Item:{{id:\"minecraft:tnt\"}}}}] RushBotA")
             collected = wait_for(lambda: sum(i['count'] for i in exchange('state')['items'] if i['name']=='tnt')-before, timeout=6, label='reward TNT picked up')
-            assert collected==4, (number,gen,collected)
+            assert collected==8, (number,gen,collected)
         total=sum(i['count'] for i in exchange('state')['items'] if i['name']=='tnt')
         assert total==8*(number-2), total
-        print(f'PASS bed {number}: 8 TNT total, 4 per base, health capped at 14 hearts',flush=True)
+        print(f'PASS bed {number}: 8 TNT on the spawn base, health capped at 14 hearts',flush=True)
 
 
 def check_death_drops(exchange, console, events, core, mid, wait_for):

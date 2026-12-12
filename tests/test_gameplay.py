@@ -55,8 +55,8 @@ class MdtMapTests(unittest.TestCase):
             self.assertTrue(mdt['enabled']);self.assertEqual(problems(mdt),[])
             self.assertFalse(maps.load('classic')['enabled'])
             self.assertTrue(maps.world('mdt'))
-            self.assertEqual(sorted(b['type'] for b in mdt['beds']),['flank','flank','main','main','main','main','rear','rear'])
-            self.assertEqual([sum(b['owner']==s for b in mdt['beds']) for s in (0,1,-1)],[2,2,4])
+            self.assertEqual(sorted(b['type'] for b in mdt['beds']),['flank','flank','island','island','main','main','rear','rear'])
+            self.assertEqual([sum(b['owner']==s for b in mdt['beds']) for s in (0,1,-1)],[1,1,6])  # 2 spawns, 6 islands.
             self.assertEqual(maps.choose('4v4')[0]['name'],'mdt')
             maps.set_enabled('classic',True);maps2=Maps(out)  # Installed once: admin choices stay.
             self.assertTrue(maps2.load('classic')['enabled'])
@@ -109,6 +109,20 @@ class MdtMapTests(unittest.TestCase):
             maps._write('mdt',customized)
             self.assertEqual(Maps(out).load('mdt'),upgrade(copy.deepcopy(customized)))
 
+    def test_one_spawn_bed_per_team(self):
+        # Older MDT saves had two spawn beds per team: the one nearest the start stays.
+        m=json.loads((ROOT/'maps/mdt/previous-map.json').read_text())
+        upgrade(m)
+        mains={b['owner']:b['id'] for b in m['beds'] if b['type']=='main'}
+        self.assertEqual(sum(b['type']=='main' for b in m['beds']),2)
+        self.assertEqual(sorted(mains),[0,1])
+        for side,bed in mains.items():
+            start=m['spawns'][side];near=min((b for b in m['beds']),key=lambda b:(b['x']+.5-start[0])**2+(b['z']+.5-start[2])**2)
+            self.assertEqual(bed,near['id'])
+        self.assertTrue(all(b['owner']==-1 for b in m['beds'] if b['type']!='main'))
+        bad=copy.deepcopy(m);extra=next(b for b in bad['beds'] if b['type']!='main');extra['type'],extra['owner']='main',0
+        with self.assertRaises(ValueError):sanitize('mdt',bad)
+
     def test_mdt_one_generator_per_island_and_bridge_survive_editor_save(self):
         m=upgrade(json.loads((ROOT/'maps/mdt/map.json').read_text()))
         saved=sanitize('mdt',m)
@@ -118,7 +132,8 @@ class MdtMapTests(unittest.TestCase):
         islands=[island_of(m['beds'],g['x'],g['z']) for g in saved['generators']]
         self.assertEqual(sorted(b['id'] for b in islands if b),sorted(b['id'] for b in m['beds']))  # One per island.
         self.assertEqual(islands.count(None),1)  # The mid.
-        self.assertEqual(sorted(b['owner'] for b in islands if b and b['type']=='main'),[0,0,1,1])  # Diamonds + bed rewards.
+        self.assertEqual(sorted(b['owner'] for b in islands if b and b['type']=='main'),[0,1])  # Diamonds + bed rewards.
+        self.assertEqual(sum(b['type']!='main' for b in m['beds']),6)  # 6 normal islands, 2 spawns.
         bad=copy.deepcopy(m);bad['generators'][0]['type']='emeraude'
         with self.assertRaises(ValueError):sanitize('mdt',bad)
 
@@ -128,4 +143,4 @@ class MdtMapTests(unittest.TestCase):
         for bed in m['beds']:
             x,_,z,*_=bed['spawn'];fx,fz=facing[bed['facing']]
             for shop,lateral,forward in [('armures',5,4),('blocs',5,-2),('armes',-5,-2),('equipement',-5,4)]:
-                self.assertTrue(any(n['shop']==shop and n['side']==bed['owner'] and n['x']==x+fx*forward-fz*lateral and n['z']==z+fz*forward+fx*lateral for n in m['npcs']))
+                self.assertTrue(any(n['shop']==shop and n['side'] in (bed['owner'],-1) and n['x']==x+fx*forward-fz*lateral and n['z']==z+fz*forward+fx*lateral for n in m['npcs']))

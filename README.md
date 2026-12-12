@@ -152,7 +152,7 @@ Les freezes sont aussi conservés en base avec leur durée (`/history <pseudo>` 
 
 Des repères flottants montrent spawns, lits et générateurs, et le scoreboard indique ce qui manque. Rien n’est conservé sans **Enregistrer**. L’éditeur s’arrête alors proprement, l’orchestrateur copie le monde (blocs, entités) une fois tous les fichiers fermés, puis rouvre l’éditeur à l’endroit où l’admin se trouvait (quelques secondes). **Quitter** propose d’enregistrer ou d’abandonner les modifications. Un éditeur sans son admin pendant 10 minutes est fermé sans enregistrer.
 
-Une map ne peut être activée que si elle a ses deux lits de spawn et au moins un générateur. Les parties tirent au hasard une map active pour leur mode, sinon la map intégrée `classic`. Les maps sont dans `runtime/maps/<nom>/` (`map.json` + `world/`), à inclure dans les sauvegardes. Les données des joueurs (inventaire, position) ne sont jamais copiées dans une map. L’édition est désactivée en mode hors ligne.
+Une map ne peut être activée que si elle a ses deux lits de spawn (un seul par équipe) et au moins un générateur. Les parties tirent au hasard une map active pour leur mode, sinon la map intégrée `classic`. Les maps sont dans `runtime/maps/<nom>/` (`map.json` + `world/`), à inclure dans les sauvegardes. Les données des joueurs (inventaire, position) ne sont jamais copiées dans une map. L’édition est désactivée en mode hors ligne.
 
 Les salons privés placent les participants alternativement orange/rose selon l’ordre d’arrivée. Ils expirent après 30 minutes ou au départ de leur créateur. Une équipe ne peut pas être modifiée pendant une inscription ou une partie.
 
