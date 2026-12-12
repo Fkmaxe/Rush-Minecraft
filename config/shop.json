@@ -141,15 +141,6 @@
     "uses": 14
   },
   {
-    "id": "golden_apple",
-    "category": "equipement",
-    "material": "GOLDEN_APPLE",
-    "cost": {
-      "IRON_INGOT": 1
-    },
-    "label": "Pomme dorée"
-  },
-  {
     "id": "steak",
     "category": "equipement",
     "material": "COOKED_BEEF",
@@ -158,6 +149,15 @@
     },
     "label": "2 steaks",
     "amount": 2
+  },
+  {
+    "id": "golden_apple",
+    "category": "equipement",
+    "material": "GOLDEN_APPLE",
+    "cost": {
+      "IRON_INGOT": 1
+    },
+    "label": "Pomme dorée"
   },
   {
     "id": "chest_1",

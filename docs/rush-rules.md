@@ -9,9 +9,9 @@ Le « Smooth Sandstone » du client 1.9.4 est le matériau moderne `CUT_SANDSTON
 - À chaque apparition : **20 smooth sandstone (grès lisses)**, une **pioche en fer Efficacité III**, un casque, un pantalon et des bottes en cuir à la couleur de l’équipe. Aucun plastron ni épée gratuits.
 - Bottes : **Chute amortie III au premier spawn**, puis **Chute amortie II** aux réapparitions. Dans le best-of existant, le premier spawn est réinitialisé à chaque manche.
 - Pioche de départ : **250 utilisations provisoires**, soit la durabilité normale du fer. La valeur historique reste à confirmer ; réglage `starter_pickaxe_uses`.
-- Mort instantanée dès le passage sous la hauteur du vide, même avec des cœurs supplémentaires.
-- Tout l’équipement tombe à la mort, y compris armes, pioches et plastron, sauf les trois pièces de cuir gratuites. Rien d’acheté n’est automatiquement rendu au respawn. Les objets sont déposés **ensemble aux pieds du joueur, à l’endroit exact de sa mort, sans projection aléatoire**. Les objets au sol **résistent aux explosions**, y compris le stuff tombé à la mort et les ressources des spawners. Ils restent ramassables ; leur expiration normale à 60 secondes et leur perte dans le vide restent actives.
-- Réapparition après **5 secondes**, si l’équipe possède encore au moins un **lit actif sur ses îles de départ**. Les lits intermédiaires ne permettent jamais de réapparaître.
+- Mort dans le vide au plus tard à **Y=0** (environ 4 secondes de chute depuis les îles), même avec des cœurs supplémentaires. La hauteur de vide d’une carte ne s’applique que si elle est plus basse.
+- Tout l’équipement tombe à la mort, y compris armes, pioches et plastron, sauf les trois pièces de cuir gratuites. Rien d’acheté n’est automatiquement rendu au respawn. Les objets sont **éparpillés sur le carré de 3×3 blocs autour de l’endroit de la mort**, sans projection aléatoire. Les objets au sol **résistent aux explosions**, y compris le stuff tombé à la mort et les ressources des spawners. Ils restent ramassables ; leur expiration normale à 60 secondes et leur perte dans le vide restent actives.
+- Réapparition après **5 secondes**, si l’équipe possède encore son **lit de spawn**. Les autres lits ne permettent jamais de réapparaître. Pendant l’attente, le joueur est déjà sur son lit, **invisible pour tous** (sans effet d’invisibilité), immobile et intouchable ; il n’est pas spectateur. Un joueur éliminé, lui, devient spectateur.
 - Équipes : **orange** et **rose** (cuir, lits, noms, TAB, scoreboard, menus et notifications).
 - Hauteur de construction : **Y du bloc du pont de base + 8**, inclus. La carte MDT utilise `bridge_y: 63`, donc Y=71 maximum. L’éditeur permet `/map pont <y>` ; sans argument, il prend le bloc sous les pieds. Une ancienne carte sans `bridge_y` conserve sa limite explicite.
 
@@ -90,7 +90,7 @@ L’icône est en fer, mais **les trois plastrons vendus sont en cuir**, teinté
 | Armure II | Plastron en cuir, Protection I | 2 fer |
 | Armure III | Plastron en cuir, Protection II | 1 or |
 
-Le catalogue contient **17 offres**, dont les deux prix de TNT. Un plastron obtenu par échange est remis comme objet : il peut être équipé normalement, conservé ou échangé à nouveau. Le ramassage d’un meilleur plastron au sol l’équipe automatiquement et range l’ancien dans l’inventaire. Le commerce natif contrôle les deux ingrédients et la place pour récupérer le résultat, sans achat instantané au clic sur une icône. Les outils, armes et plastrons achetés restent incassables selon le réglage antérieur du projet ; leur durabilité n’a pas été précisée dans la nouvelle liste. La pioche gratuite et le briquet ont, eux, une durabilité limitée.
+Le catalogue contient **17 offres**, dont les deux prix de TNT. Un plastron obtenu par échange est remis comme objet : il peut être équipé normalement, conservé ou échangé à nouveau. Une armure ramassée va dans l’inventaire : **le joueur l’équipe lui-même**. Le commerce natif contrôle les deux ingrédients et la place pour récupérer le résultat, sans achat instantané au clic sur une icône. Choisir un échange **ne remplit pas les cases** : le joueur y met les ressources à la main ou par **Maj + clic** depuis son inventaire. Le Tavernier propose la nourriture en premier. Les outils, armes et plastrons achetés restent incassables selon le réglage antérieur du projet ; leur durabilité n’a pas été précisée dans la nouvelle liste. La pioche gratuite et le briquet ont, eux, une durabilité limitée.
 
 ## Générateurs
 
@@ -111,7 +111,8 @@ Les éléments suivants existaient déjà et ne sont pas redéfinis par la liste
 
 - MDT 1v1/2v2/3v3/4v4, carte à 9 îles et 8 lits, best-of 3 configurable.
 - TNT adverse nécessaire pour détruire un lit ; lit allié protégé. Les lits intermédiaires sont détruits définitivement pour la manche et n’ouvrent aucun point de réapparition. Seul le lit de spawn de l’équipe, tant qu’il est actif, permet de réapparaître.
-- Deux TNT allumées simultanément par équipe, mèche vanilla de 4 secondes, propulsion TNT sans dégâts directs d’explosion. Dégâts de chute actifs.
+- Aucune limite de TNT allumées en même temps (`max_tnt_per_team: 0`), mèche vanilla de 4 secondes, propulsion TNT sans dégâts directs d’explosion. Dégâts de chute actifs.
+- Les blocs posés par les joueurs se cassent, ainsi que le grès lisse (`SMOOTH_SANDSTONE`, `CUT_SANDSTONE`) et la pierre de l’End de la carte ; ces derniers sont remis en place à la manche suivante. Les points de réapparition peuvent être bloqués.
 - Pas de dégâts alliés, combat sans cooldown moderne ; coefficients PvP dans `config/settings.json`.
 - Les parties se jouent toujours de nuit (heure fixe 18000, minuit), sans cycle jour/nuit ni météo. Le lobby et l’éditeur restent de jour.
 - Faim active pendant la partie pour les joueurs en jeu (jauge pleine à chaque apparition) ; désactivée au lobby, dans l’éditeur et pour les spectateurs. Le Tavernier vend des steaks.

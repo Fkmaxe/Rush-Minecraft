@@ -216,10 +216,10 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     assert armor[1] is None and armor[0]['name'] == 'leather_helmet', armor
     assert count('iron_sword') == 0 and count('iron_pickaxe') == 1, exchange('state')['items']
     print('PASS death drops purchased gear and restores only the starter kit', flush=True)
-    # Collect the purchased chestplate dropped at the mid; it should auto-equip.
+    # Collect the purchased chestplate dropped at the mid: it goes to the inventory, never equipped by itself.
     console('tp @e[type=minecraft:item,nbt={Item:{id:"minecraft:leather_chestplate"}}] RushBotA'); time.sleep(1)
-    assert exchange('state')['armor'][1]['name'] == 'leather_chestplate', exchange('state')['armor']
-    print('PASS picked-up chestplate auto-equips', flush=True)
+    assert exchange('state')['armor'][1] is None and count('leather_chestplate') == 1, exchange('state')
+    print('PASS picked-up chestplate stays in the inventory', flush=True)
     tp('RushBotA', own[0]); console('give RushBotA minecraft:iron_ingot 1'); time.sleep(.4)
     buy(offer('sword_1')); time.sleep(.4)
 
@@ -241,13 +241,12 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     console('give RushBotA minecraft:flint_and_steel'); console('tp RushBotA 1016.5 64 1021.5')
     for x in (1014, 1016, 1018): console(f'setblock {x} 64 1024 minecraft:tnt')
     time.sleep(.6)
-    for x, ok in ((1014, True), (1016, True), (1018, False)): light(x, 64, 1024, ok)
+    for x in (1014, 1016, 1018): light(x, 64, 1024, True)  # No limit on lit TNT.
     import re
     assert re.search(r'[0-3]\.[0-9]{2}s', json.dumps(exchange('entities'))), exchange('entities')
     tp('RushBotA', own[0]); time.sleep(.3)
-    assert exchange('block', position=[1018, 64, 1024])['name'] == 'tnt', 'third TNT was lit'
-    time.sleep(4.5); console('setblock 1018 64 1024 minecraft:air')
-    print(f'PASS TNT countdown visible to 1.9.4 and at most {rules["max_tnt_per_team"]} lit TNT per team', flush=True)
+    time.sleep(4.5)
+    print('PASS TNT countdown visible to 1.9.4; three TNT lit at once', flush=True)
 
     console('tp RushBotA 1024.5 64 1021.5'); console('setblock 1024 63 1023 minecraft:stone'); time.sleep(.5)
     exchange('equip', item='flint_and_steel'); exchange('ignite', position=[1024,63,1023]); time.sleep(.5)
@@ -408,9 +407,8 @@ def check_death_drops(exchange, console, events, core, mid, wait_for):
     for delay in (.2,1.5):
         time.sleep(delay)
         loot=ground();assert len(loot)==6,loot
-        assert all(abs(e['position']['x']-1024.5)<.01 and abs(e['position']['z']-1021.5)<.01
-                   and abs(e['position']['y']-64)<.1 for e in loot),loot
-    print('PASS six loot stacks remain exactly at the feet, without scatter or duplicates',flush=True)
+        assert all(abs(e['position']['x']-1024.5)<=1.7 and abs(e['position']['z']-1021.5)<=1.7 for e in loot),loot  # 3x3 square.
+    print('PASS six loot stacks land on the 3x3 square around the death block, without duplicates',flush=True)
     before={}
     for item in exchange('state',name='RushBotB')['items']:
         before[item['name']]=before.get(item['name'],0)+item['count']

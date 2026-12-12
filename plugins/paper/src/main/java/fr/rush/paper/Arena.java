@@ -38,6 +38,11 @@ final class Arena implements Listener {
     private final Set<UUID> spawned=new HashSet<>();
     private final int[] destroyedBeds={0,0};
     private final Set<String> placed=new HashSet<>();
+    /** Map blocks players may mine; restored at the next round. */
+    private static final Set<Material> MINEABLE=EnumSet.of(Material.SMOOTH_SANDSTONE,Material.CUT_SANDSTONE,Material.END_STONE); // CUT_SANDSTONE: the 1.9.4 "smooth sandstone".
+    private final Map<String,org.bukkit.block.data.BlockData> mined=new HashMap<>();
+    /** Dead players waiting on their bed: hidden from everyone, motionless, not spectators. */
+    private final Set<UUID> respawning=new HashSet<>();
     private final Map<UUID,UUID> lastAttacker=new HashMap<>();
     private final Map<UUID,Long> lastHit=new HashMap<>();
     private final Map<UUID,Long> protectedUntil=new HashMap<>();
@@ -126,7 +131,7 @@ final class Arena implements Listener {
         Villager v=plugin.world.spawn(new Location(plugin.world,npc.x,npc.y,npc.z,(float)npc.yaw,0),Villager.class,villager->{
             villager.setAI(false);villager.setGravity(false);villager.setInvulnerable(true);villager.setSilent(true);villager.setCollidable(false);villager.setPersistent(false); // May stand half inside a block.
             villager.setProfession(profession(npc.shop));
-            villager.customName(Text.mm("<yellow><bold>"+GameMap.shopLabel(npc.shop)+"</bold></yellow> <gray>• Boutique"));
+            villager.customName(Text.mm("<yellow><bold>"+GameMap.shopLabel(npc.shop)+"</bold></yellow>"));
             villager.setCustomNameVisible(true);
         });
         npcEntities.put(v.getUniqueId(),npc);
@@ -281,6 +286,8 @@ final class Arena implements Listener {
     @EventHandler public void join(PlayerJoinEvent e) {
         Player p=e.getPlayer();
         if(spectators.contains(p.getUniqueId())&&!sides.containsKey(p.getUniqueId())){spectate(p);return;}
+        if(respawning.contains(p.getUniqueId()))reveal(p); // Left while waiting: the pending respawn still applies.
+        for(UUID id:respawning){Player hidden=Bukkit.getPlayer(id);if(hidden!=null)p.hidePlayer(plugin,hidden);}
         Integer side=sides.get(p.getUniqueId());if(side==null)return;
         p.setScoreboard(board);teams[side].addEntry(p.getName());
         p.teleport(spawn(side));p.getInventory().clear();
@@ -303,7 +310,10 @@ final class Arena implements Listener {
         Player p=e.getPlayer();if(!sides.containsKey(p.getUniqueId()))return;
         if(state.equals("waiting")||state.equals("countdown")) {
             if(e.getTo().distanceSquared(spawn(sides.get(p.getUniqueId())))>9)e.setTo(spawn(sides.get(p.getUniqueId())));
-        } else if(playing(p)&&e.getTo().getY()<map.voidY){fellInVoid.add(p.getUniqueId());p.setHealth(0);}
+        } else if(respawning.contains(p.getUniqueId())) {
+            Location from=e.getFrom(),to=e.getTo();
+            if(from.getX()!=to.getX()||from.getY()!=to.getY()||from.getZ()!=to.getZ())e.setTo(from.clone().setDirection(to.getDirection()));
+        } else if(playing(p)&&e.getTo().getY()<Math.min(map.voidY,0)){fellInVoid.add(p.getUniqueId());p.setHealth(0);}
     }
 
     // ------------------------------------------------------------------ world rules
@@ -336,7 +346,7 @@ final class Arena implements Listener {
     @EventHandler public void sneak(PlayerToggleSneakEvent e){temporarySneak.remove(e.getPlayer().getUniqueId());}
     @EventHandler public void drop(PlayerDropItemEvent e){if(plugin.items.starter(e.getItemDrop().getItemStack()))e.setCancelled(true);}
     @EventHandler(ignoreCancelled=true) public void pickup(EntityPickupItemEvent e){
-        if(e.getEntity() instanceof Player p&&playing(p)&&plugin.items.equipPickup(p,e.getItem().getItemStack())){e.setCancelled(true);e.getItem().remove();}
+        if(e.getEntity() instanceof Player p&&respawning.contains(p.getUniqueId()))e.setCancelled(true);
     }
     @EventHandler(ignoreCancelled=true) public void storeStarter(InventoryClickEvent e){
         if(e.getView().getTopInventory().getType()!=InventoryType.CRAFTING&&(plugin.items.starter(e.getCurrentItem())||plugin.items.starter(e.getCursor())))e.setCancelled(true);
@@ -346,12 +356,8 @@ final class Arena implements Listener {
     }
     @EventHandler public void place(BlockPlaceEvent e) {
         Block b=e.getBlock();Player p=e.getPlayer();
-        boolean spawnBlocked=false;
-        List<Location> points=new ArrayList<>(List.of(spawn(0),spawn(1)));for(BedState bed:beds)if(bed.node.main())points.add(GameMap.location(plugin.world,bed.node.spawn));
-        for(Location s:points){if(Math.abs(b.getX()-s.getBlockX())<=1&&Math.abs(b.getZ()-s.getBlockZ())<=1&&b.getY()>=s.getBlockY()-1&&b.getY()<=s.getBlockY()+2)spawnBlocked=true;}
         if(!playing(p)){e.setCancelled(true);return;}
         if(b.getY()>map.maxY||b.getY()<map.minY){e.setCancelled(true);Text.actionBar(p,"<red>Limite de construction ("+map.minY+" à "+map.maxY+")");return;}
-        if(spawnBlocked){e.setCancelled(true);Text.actionBar(p,"<red>Impossible de bloquer un point de réapparition");return;}
         placed.add(key(b));
     }
     @EventHandler(priority=EventPriority.MONITOR) public void placeLog(BlockPlaceEvent e){plugin.event("block_place",Map.of("player",e.getPlayer().getUniqueId().toString(),"block",key(e.getBlock()),"material",e.getBlock().getType().name(),"cancelled",e.isCancelled()),true);}
@@ -359,7 +365,9 @@ final class Arena implements Listener {
         Player p=e.getPlayer();Block b=e.getBlock();
         if(!playing(p)){e.setCancelled(true);return;}
         if(map.bedOf(b)!=null){e.setCancelled(true);Text.actionBar(p,"<yellow>Un lit ne se détruit qu’avec une TNT.");return;}
-        if(!placed.remove(key(b))) e.setCancelled(true);
+        if(placed.remove(key(b)))return;
+        if(MINEABLE.contains(b.getType())){mined.putIfAbsent(key(b),b.getBlockData().clone());return;}
+        e.setCancelled(true);
     }
     private void placeBed(BedState b){Layout.placeBed(map.foot(plugin.world,b.node),b.node.face(),b.owner);}
     private void removeBed(BedState b) {
@@ -536,10 +544,12 @@ final class Arena implements Listener {
         e.deathMessage(null);e.setKeepInventory(false);
         List<ItemStack> loot=e.getDrops().stream().filter(i->!plugin.items.starter(i)).map(ItemStack::clone).toList();
         e.getDrops().clear();e.setDroppedExp(0);stats.get(id)[1]++;
-        // Replace vanilla's scattered death drops with exact feet-position drops.
-        // Set velocity before spawning so clients never see a random launch.
-        Location feet=p.getLocation();
-        for(ItemStack stack:loot)plugin.world.dropItem(feet,stack,item->item.setVelocity(new Vector()));
+        // Loot lands on the 3x3 square around the death block, without vanilla's random launch.
+        Location feet=p.getLocation();java.util.concurrent.ThreadLocalRandom random=java.util.concurrent.ThreadLocalRandom.current();
+        for(ItemStack stack:loot) {
+            Location at=feet.getBlock().getLocation().add(0.5+random.nextDouble(-1.2,1.2),0.2,0.5+random.nextDouble(-1.2,1.2));
+            plugin.world.dropItem(at,stack,item->item.setVelocity(new Vector()));
+        }
         UUID killer=lastAttacker.remove(id);
         if(killer!=null&&System.currentTimeMillis()-lastHit.getOrDefault(id,0L)>=10000)killer=null;
         if(killer!=null)stats.get(killer)[0]++;
@@ -559,19 +569,29 @@ final class Arena implements Listener {
         Player p=e.getPlayer();if(!sides.containsKey(p.getUniqueId()))return;
         e.setRespawnLocation(eliminated.contains(p.getUniqueId())?mid():Optional.ofNullable(respawnPoint(side(p))).orElse(mid()));
         Bukkit.getScheduler().runTask(plugin,()-> {
-            p.setGameMode(GameMode.SPECTATOR);
-            if(eliminated.contains(p.getUniqueId())){if(state.equals("running"))Text.title(p,"<red><bold>ÉLIMINÉ","<gray>Tu peux observer la fin de la partie",5,60,10);return;}
-            if(!state.equals("running"))return;
+            if(eliminated.contains(p.getUniqueId())){p.setGameMode(GameMode.SPECTATOR);if(state.equals("running"))Text.title(p,"<red><bold>ÉLIMINÉ","<gray>Tu peux observer la fin de la partie",5,60,10);return;}
+            if(!state.equals("running")){p.setGameMode(GameMode.SPECTATOR);return;}
+            conceal(p);
             int delay=plugin.items.seconds("respawn_seconds");
             for(int s=delay;s>=1;s--){int left=s;Bukkit.getScheduler().runTaskLater(plugin,()->{if(p.isOnline()&&state.equals("running"))Text.title(p,"<red><bold>Mort !","<gray>Réapparition dans <yellow>"+left+"</yellow> s",0,25,0);},(delay-s)*20L);}
             Bukkit.getScheduler().runTaskLater(plugin,()-> {
                 if(!p.isOnline()||eliminated.contains(p.getUniqueId())||!state.equals("running"))return;
                 Location at=respawnPoint(side(p));
                 // Every bed of the team fell during the countdown: this death was the last one.
-                if(at==null){eliminated.add(p.getUniqueId());p.teleport(mid());Text.title(p,"<red><bold>ÉLIMINÉ","<gray>Ton équipe n’a plus de lit",5,60,10);checkWin();return;}
-                p.teleport(at);p.setGameMode(GameMode.SURVIVAL);equip(p);p.clearTitle();
+                if(at==null){reveal(p);eliminated.add(p.getUniqueId());p.setGameMode(GameMode.SPECTATOR);p.teleport(mid());Text.title(p,"<red><bold>ÉLIMINÉ","<gray>Ton équipe n’a plus de lit",5,60,10);checkWin();return;}
+                reveal(p);p.teleport(at);p.setGameMode(GameMode.SURVIVAL);equip(p);p.clearTitle();
             },delay*20L);
         });
+    }
+    private void conceal(Player p) {
+        respawning.add(p.getUniqueId());
+        p.setGameMode(GameMode.ADVENTURE);p.setInvulnerable(true);p.setCollidable(false);
+        for(Player other:Bukkit.getOnlinePlayers())if(!other.equals(p))other.hidePlayer(plugin,p);
+    }
+    private void reveal(Player p) {
+        respawning.remove(p.getUniqueId());
+        p.setInvulnerable(false);p.setCollidable(true);
+        for(Player other:Bukkit.getOnlinePlayers())other.showPlayer(plugin,p);
     }
     /** A team loses the round once it has no active bed and no player left standing (or no member at all). */
     private void checkWin() {
@@ -597,6 +617,9 @@ final class Arena implements Listener {
         round++;
         for(String k:placed){String[] c=k.split(":");plugin.world.getBlockAt(Integer.parseInt(c[0]),Integer.parseInt(c[1]),Integer.parseInt(c[2])).setType(Material.AIR,false);}
         placed.clear();
+        for(var block:mined.entrySet()){String[] c=block.getKey().split(":");plugin.world.getBlockAt(Integer.parseInt(c[0]),Integer.parseInt(c[1]),Integer.parseInt(c[2])).setBlockData(block.getValue(),false);}
+        mined.clear();
+        for(UUID id:new ArrayList<>(respawning)){Player p=Bukkit.getPlayer(id);if(p!=null)reveal(p);}
         for(Entity entity:plugin.world.getEntities())
             if(entity instanceof Item||entity instanceof TNTPrimed||entity instanceof Projectile||entity instanceof FallingBlock)entity.remove();
         for(BedState b:beds){b.active=true;placeBed(b);}

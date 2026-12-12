@@ -19,7 +19,7 @@
   "round_end_seconds": 5,
   "allow_intermediate_beds": true,
   "heart_bonus": 4,
-  "max_tnt_per_team": 2,
+  "max_tnt_per_team": 0,
   "allow_obsidian": false,
   "allow_knockback_enchant": true,
   "allow_bow": false,

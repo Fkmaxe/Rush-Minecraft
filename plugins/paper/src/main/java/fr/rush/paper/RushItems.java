@@ -13,6 +13,8 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionType;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.TradeSelectEvent;
 import java.util.*;
 
 /** Configurable recipes, tagged starter equipment and native, multi-currency trades. */
@@ -157,15 +159,39 @@ final class RushItems implements Listener {
         e.setRewardExp(false);e.setIncreaseTradeUses(false);
         plugin.event("shop_purchase",Map.of("player",p.getUniqueId().toString(),"item",offer.id,"cost",price(offer,plugin.arena.mode()),"trade",true,"auto_equipped",false),true);
     }
-    boolean equipPickup(Player p,ItemStack item) {
-        if(tier(item)==0||!item.getType().getEquipmentSlot().isArmor())return false;
-        EquipmentSlot slot=item.getType().getEquipmentSlot();
-        ItemStack old=p.getInventory().getItem(slot);
-        if(old!=null&&!starter(old)&&tier(old)>=tier(item))return false;
-        Inventory storage=Bukkit.createInventory(null,36);
-        storage.setContents(Arrays.stream(p.getInventory().getStorageContents()).map(i->i==null?null:i.clone()).toArray(ItemStack[]::new));
-        if(old!=null&&!starter(old)&&!storage.addItem(old.clone()).isEmpty())return false;
-        p.getInventory().setStorageContents(storage.getContents());p.getInventory().setItem(slot,item.clone());
-        plugin.event("armor_pickup",Map.of("player",p.getUniqueId().toString(),"item",id(item)),true);return true;
+    private boolean trading(Player p) {
+        TradeSession session=trades.get(p.getUniqueId());
+        return session!=null&&p.getOpenInventory().getTopInventory() instanceof MerchantInventory inv&&inv.getMerchant().equals(session.merchant);
+    }
+    /** Vanilla shift-click only moves items inside the player's inventory: send them to the two trade slots instead. */
+    @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true) public void shiftToTrade(InventoryClickEvent e) {
+        if(!(e.getWhoClicked() instanceof Player p)||!trading(p)||!e.isShiftClick())return;
+        MerchantInventory inv=(MerchantInventory)e.getView().getTopInventory();
+        if(e.getClickedInventory()==null||e.getClickedInventory().equals(inv))return;
+        ItemStack item=e.getCurrentItem();if(item==null||item.getType().isAir()||starter(item))return;
+        e.setCancelled(true);
+        ItemStack rest=item.clone();
+        for(int pass=0;pass<2;pass++)for(int slot=0;slot<2&&rest.getAmount()>0;slot++) {
+            ItemStack in=inv.getItem(slot);
+            if(pass==0&&in!=null&&in.isSimilar(rest)) {
+                int move=Math.min(rest.getAmount(),in.getMaxStackSize()-in.getAmount());
+                if(move>0){in.setAmount(in.getAmount()+move);inv.setItem(slot,in);rest.setAmount(rest.getAmount()-move);}
+            } else if(pass==1&&(in==null||in.getType().isAir())){inv.setItem(slot,rest.clone());rest.setAmount(0);}
+        }
+        e.setCurrentItem(rest.getAmount()>0?rest:null);
+    }
+    /** Choosing another trade must not fill the slots by itself: vanilla does, so give the items back next tick. */
+    @EventHandler public void selectTrade(TradeSelectEvent e) {
+        if(!(e.getWhoClicked() instanceof Player p)||!trading(p))return;
+        Bukkit.getScheduler().runTask(plugin,()->{
+            if(!trading(p))return;
+            MerchantInventory inv=(MerchantInventory)p.getOpenInventory().getTopInventory();
+            for(int slot=0;slot<2;slot++) {
+                ItemStack in=inv.getItem(slot);if(in==null||in.getType().isAir())continue;
+                inv.setItem(slot,null);
+                p.getInventory().addItem(in).values().forEach(left->p.getWorld().dropItem(p.getLocation(),left));
+            }
+            p.updateInventory();
+        });
     }
 }
