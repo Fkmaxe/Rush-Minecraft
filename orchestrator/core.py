@@ -130,7 +130,7 @@ class Core:
         return (p in self.routes or any(p in q['players'] for q in self.queue)
                 or any(p in team for r in self.rematches for team in r['teams'])
                 or any(p in r['players'] for r in self.rooms.values())
-                or any(e['owner'] == p for e in self.editors.values()))
+                or any(e['owner'] == p or p in e.get('guests', ()) for e in self.editors.values()))
 
     def free(self, players):
         if any(self.busy(p) for p in players):
@@ -546,8 +546,17 @@ class Core:
     def open_editor(self, p, name, position=None):
         self.free([p])
         m = self.maps.load(name)
-        if any(e['map'] == name for e in self.editors.values()):
-            raise RuleError("Cette map est déjà ouverte dans l’éditeur")
+        for eid, editor in self.editors.items():
+            if editor['map'] != name:
+                continue
+            # Several admins can edit the same map: the others join the open editor.
+            if editor.get('saving'):
+                raise RuleError("Map en cours d’enregistrement, réessaie dans quelques secondes")
+            editor.setdefault('guests', set()).add(p)
+            self.routes[p] = eid
+            self.notify(editor['owner'], f"<aqua>{self.name(p)}</aqua> <gray>rejoint l’éditeur de</gray> <gold>{name}</gold><gray>.</gray>")
+            self.log('editor_joined', player=p, map=name, instance=eid)
+            return self.message(f"<aqua>Tu rejoins l’éditeur de</aqua> <gold>{name}</gold> <aqua>ouvert par {self.name(editor['owner'])}…</aqua>")
         if not self.deployer.available():
             raise RuleError("Capacité atteinte, réessayez dans quelques instants")
         eid = 'edit-' + secrets.token_hex(5)
@@ -576,7 +585,10 @@ class Core:
             except ValueError as exc:
                 raise RuleError(str(exc)) from exc
             editor['saving'] = True
-            self.routes.pop(editor['owner'], None)
+            guests = set(editor.get('guests', ()))
+            for p in (editor['owner'], *guests):
+                if self.routes.get(p) == eid:
+                    del self.routes[p]
             name, owner = editor['map'], editor['owner']
             if not (isinstance(position, list) and len(position) == 5 and all(type(v) in (int, float) for v in position)):
                 position = None
@@ -604,6 +616,13 @@ class Core:
                             self.open_editor(owner, name, position)
                         except RuleError as exc:
                             self.notify(owner, f"<red>✘ Réouverture de l’éditeur impossible :</red> <gray>{exc}</gray>")
+                            return
+                        for guest in guests:
+                            if guest in self.online:
+                                try:
+                                    self.open_editor(guest, name)
+                                except RuleError:
+                                    pass
 
             self.stop_later(eid, finished)
             self.log('map_saving', map=name, player=owner, quit=quit)
@@ -614,8 +633,9 @@ class Core:
             editor = self.editors.pop(eid, None)
             if not editor:
                 return {'ok': True}
-            if self.routes.get(editor['owner']) == eid:
-                del self.routes[editor['owner']]
+            for p in (editor['owner'], *editor.get('guests', ())):
+                if self.routes.get(p) == eid:
+                    del self.routes[p]
             if not editor.get('saving'):
                 self.stop_later(eid)
             self.log('editor_closed', map=editor['map'], instance=eid)
@@ -702,7 +722,7 @@ class Core:
             for eid, editor in list(self.editors.items()):
                 if editor.get('saving'):
                     continue  # The exit callback finishes it.
-                if editor['owner'] in self.online:
+                if any(p in self.online and self.routes.get(p) == eid for p in (editor['owner'], *editor.get('guests', ()))):
                     editor['seen'] = now
                 if self.deployer.status(eid) == 'failed' or now - editor['seen'] > EDITOR_IDLE_SECONDS:
                     self.notify(editor['owner'], f"<red>✘</red> <gray>Éditeur de</gray> <gold>{editor['map']}</gold> <gray>fermé (inactivité ou erreur). Les modifications non enregistrées sont perdues.</gray>")

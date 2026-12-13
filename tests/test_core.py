@@ -109,6 +109,17 @@ class CoreTest(unittest.TestCase):
         self.core.tick();self.core.finish(new,1,self.stats(new));self.cmd(0,'endgame')
         self.assertFalse(self.core.active);self.assertEqual({},self.core.routing()['routes'])
 
+    def test_second_admin_joins_open_editor(self):
+        a,b=self.ids[0],self.ids[1]
+        for p in (a,b):self.core.db.execute("UPDATE players SET role='admin' WHERE id=?",(p,))
+        self.core.maps=type('M',(),{'load':lambda s,n:{'name':n},'world':lambda s,n:None})()
+        self.core.open_editor(a,'mdt');eid=next(iter(self.core.editors))
+        self.core.open_editor(b,'mdt')  # Same map: joins instead of refusing.
+        self.assertEqual(1,len(self.core.editors));self.assertEqual(eid,self.core.routes[b])
+        with self.assertRaises(RuleError):self.cmd(1,'queue','1v1')
+        self.core.editor_close(eid)
+        self.assertNotIn(a,self.core.routes);self.assertNotIn(b,self.core.routes)
+
     def test_bad_result_cannot_award_scores(self):
         mid=self.match();stats=self.stats(mid)
         for winner,data in [(2,stats),(True,stats),(0,{}),(0,{**stats,self.ids[5]:{'kills':0,'deaths':0,'beds':0}})]:

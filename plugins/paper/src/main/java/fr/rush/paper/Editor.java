@@ -144,7 +144,9 @@ final class Editor implements Listener {
         sidebars.put(p.getUniqueId(),new Sidebar(board,"<aqua><bold>ÉDITEUR</bold></aqua>"));
         p.setGameMode(GameMode.CREATIVE);p.setAllowFlight(true);p.setFlying(true);
         JsonObject editor=plugin.config.getAsJsonObject("editor");
-        if(editor.has("position")&&editor.get("position").isJsonArray()){JsonArray a=editor.getAsJsonArray("position"); // Back where the admin saved.
+        Player other=Bukkit.getOnlinePlayers().stream().filter(o->!o.equals(p)).findFirst().orElse(null);
+        if(other!=null){p.teleport(other.getLocation());Text.send(other,"<aqua>"+p.getName()+"</aqua> <gray>a rejoint l’éditeur.</gray>");} // Joining an editor in use: next to the admin already there.
+        else if(editor.has("position")&&editor.get("position").isJsonArray()){JsonArray a=editor.getAsJsonArray("position"); // Back where the admin saved.
             p.teleport(new Location(plugin.world,a.get(0).getAsDouble(),a.get(1).getAsDouble(),a.get(2).getAsDouble(),a.get(3).getAsFloat(),a.get(4).getAsFloat()));}
         else p.teleport(map.spawns[0]!=null?map.spawn(plugin.world,0):new Location(plugin.world,0.5,66,0.5));
         p.getInventory().setItem(8,Menus.icon(Material.NETHER_STAR,"<aqua><bold>Menu éditeur","<gray>Clic droit : ouvrir"));

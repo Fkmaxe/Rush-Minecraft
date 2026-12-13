@@ -110,6 +110,7 @@ L’éditeur place un générateur au-dessus de chaque ender chest. Un générat
 Les éléments suivants existaient déjà et ne sont pas redéfinis par la liste fournie :
 
 - **Fin de partie** : le résultat est enregistré tout de suite, puis tout le monde reste sur la carte pendant `post_game_seconds` (3 minutes) : survie avec vol, sans PvP ni blocs, inventaire vidé et un lit « Retour au spawn » dans la barre (clic droit = lobby). Un admin a en plus « Renvoyer tout le monde au lobby » et « Rematch » (mêmes équipes, nouvelle partie dès qu’une place se libère). Ensuite, retour au lobby pour tous.
+- **Éditeur à plusieurs** : un admin qui ouvre une map déjà en cours d’édition rejoint l’éditeur ouvert (il arrive à côté de l’admin présent et suit l’éditeur quand il est enregistré puis rouvert).
 - **Départ** : pendant l’attente et le compte à rebours, les joueurs sont immobilisés comme pendant la réapparition (ils peuvent regarder autour d’eux).
 - MDT 1v1/2v2/3v3/4v4/5v5 (groupes de 5 maximum), carte à 9 îles et 8 lits. **Une seule manche par partie** (`best_of: 1`, depuis le 13 décembre 2026) : aucune notion de manche n’apparaît alors (ni numéro, ni score, ni « BO1 »). 3 ou 5 restent possibles.
 - TNT adverse nécessaire pour détruire un lit ; lit allié protégé. Les lits intermédiaires sont détruits définitivement pour la manche et n’ouvrent aucun point de réapparition. Seul le lit de spawn de l’équipe, tant qu’il est actif, permet de réapparaître.
