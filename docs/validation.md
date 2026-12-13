@@ -22,12 +22,16 @@ Compilation Maven hors ligne réussie. `python3 -m unittest discover -s tests` :
 - la poussée seule à 2,5 blocs : 0,58 et 0,36 ;
 - le plafond client de 3,9 par axe.
 
-**Non testé en jeu** : les bots ne tournent pas sous WSL (pas de Node), et rien n’a été déployé sur la VM. À vérifier en partie avec des clients 1.9.4 :
+**Non testé en jeu** : les bots ne tournent pas sous WSL (pas de Node). À vérifier en partie avec des clients 1.9.4 :
 - la portée réelle du saut ;
 - le saut avec deux TNT ;
 - la poussée d’un joueur en vol ;
 - la réaction en chaîne à 4 s ;
 - les dégâts et les kills attribués.
+
+Déployé le 13 décembre 2026 :
+- **en local** : réseau relancé en mode diagnostic. Lobby et partie de test 1v1 **PASS** (`rush-cbd699e7a1b1`), plugin Rush chargé sans erreur.
+- **sur la VM**, après contrôle de zéro joueur et zéro partie active. Sauvegarde : `/root/rush-tnt-backup-20261213-210951.tgz`. Service actif et démarrage 1v1 **PASS** (`rush-9f7e94262fd8`). Aucune surcharge `pvp` locale. Plugin installé identique au binaire testé : SHA-256 `3b2bf1946c94ca6a991dab7aa7f84de7edb989bd37c69549b1b7bd64d76add15`.
 
 ## Drops groupés aux pieds — 9 décembre 2026
 
