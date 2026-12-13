@@ -358,7 +358,9 @@ final class Arena implements Listener {
         Block b=e.getBlock();Player p=e.getPlayer();
         if(!playing(p)){e.setCancelled(true);return;}
         if(b.getY()>map.maxY||b.getY()<map.minY){e.setCancelled(true);Text.actionBar(p,"<red>Limite de construction ("+map.minY+" à "+map.maxY+")");return;}
+        // The two blocks right above a spawn bed stay free (the respawn spot).
         GameMap.Bed under=map.bedOf(b.getRelative(org.bukkit.block.BlockFace.DOWN));
+        if(under==null)under=map.bedOf(b.getRelative(org.bukkit.block.BlockFace.DOWN,2));
         if(under!=null&&under.main()){e.setCancelled(true);Text.actionBar(p,"<red>Impossible de poser un bloc sur un lit de spawn");return;}
         placed.add(key(b));
     }
@@ -462,7 +464,12 @@ final class Arena implements Listener {
             plugin.event("tnt_explode",Map.of("at",key(e.getLocation().getBlock()),"source",tnt.getSource()==null?"":tnt.getSource().getUniqueId().toString(),"beds",hit.stream().map(b->b.node.id).toList()),true);
         if(state.equals("running")&&e.getEntity() instanceof TNTPrimed tnt&&tnt.getSource() instanceof Player owner&&sides.containsKey(owner.getUniqueId()))
             for(BedState b:hit)hitBed(b,owner);
-        e.blockList().removeIf(b->!placed.remove(key(b)));e.setYield(0);
+        // TNT breaks player blocks and the map's fences (restored with the other mined blocks).
+        e.blockList().removeIf(b->{
+            if(placed.remove(key(b)))return false;
+            if(b.getType()==Material.DARK_OAK_FENCE){mined.putIfAbsent(key(b),b.getBlockData().clone());return false;}
+            return true;});
+        e.setYield(0);
         if(!(e.getEntity() instanceof TNTPrimed)||!state.equals("running"))return;
         Location origin=e.getLocation();
         for(Player p:Bukkit.getOnlinePlayers())if(playing(p)&&p.getLocation().distanceSquared(origin)<36) {

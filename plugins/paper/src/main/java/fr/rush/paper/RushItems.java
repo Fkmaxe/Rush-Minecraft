@@ -210,15 +210,30 @@ final class RushItems implements Listener {
         p.getInventory().setItem(key,in==null||in.getType().isAir()?null:in.clone());
         Bukkit.getScheduler().runTask(plugin,p::updateInventory);
     }
-    /** Vanilla sends the payment back to the inventory then auto-fills the new trade: undo both, the payment stays put. */
+    private static ItemStack[] copy(ItemStack[] items){ItemStack[] out=new ItemStack[items.length];for(int i=0;i<items.length;i++)out[i]=items[i]==null?null:items[i].clone();return out;}
+    /** Amount per distinct item (meta included), over several inventories. */
+    private static Map<ItemStack,Integer> count(ItemStack[]... groups){
+        Map<ItemStack,Integer> total=new HashMap<>();
+        for(ItemStack[] group:groups)for(ItemStack item:group)if(item!=null&&!item.getType().isAir())total.merge(item.asOne(),item.getAmount(),Integer::sum);
+        return total;
+    }
+    /** Vanilla sends the payment back to the inventory then auto-fills the new trade: undo both, every item stays in its slot. */
     @EventHandler public void selectTrade(TradeSelectEvent e) {
         if(!(e.getWhoClicked() instanceof Player p)||!trading(p))return;
         MerchantInventory before=e.getInventory();
         ItemStack[] kept=new ItemStack[2];
         for(int slot=0;slot<2;slot++){ItemStack in=before.getItem(slot);kept[slot]=in==null||in.getType().isAir()?null:in.clone();}
+        ItemStack[] storage=copy(p.getInventory().getStorageContents());
         Bukkit.getScheduler().runTask(plugin,()->{
             if(!trading(p))return;
             MerchantInventory inv=(MerchantInventory)p.getOpenInventory().getTopInventory();
+            // Usual case: vanilla only shuffled items between the inventory and the two slots, so put every slot back as it was.
+            ItemStack[] now=p.getInventory().getStorageContents();
+            if(count(storage,kept).equals(count(now,new ItemStack[]{inv.getItem(0),inv.getItem(1)}))) {
+                p.getInventory().setStorageContents(storage);inv.setItem(0,kept[0]);inv.setItem(1,kept[1]);
+                p.updateInventory();return;
+            }
+            // Something was picked up meanwhile: restore by item type, nothing lost.
             List<ItemStack> back=new ArrayList<>();
             for(int slot=0;slot<2;slot++){ItemStack in=inv.getItem(slot);if(in!=null&&!in.getType().isAir())back.add(in.clone());inv.setItem(slot,null);}
             List<ItemStack> over=new ArrayList<>();
