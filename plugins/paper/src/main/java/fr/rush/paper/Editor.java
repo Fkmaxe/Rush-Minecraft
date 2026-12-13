@@ -74,7 +74,11 @@ final class Editor implements Listener {
             if(bed.main())label(GameMap.location(plugin.world,bed.spawn),"<"+Text.sideColor(bed.owner)+">↺ Réapparition "+SIDES.get(bed.owner),null);
         }
     }
+    /** Markers are not saved with the world (persistent=false), so an unloaded chunk would delete them:
+     *  the editor opens before the admin arrives, so keep every marker chunk loaded while editing. */
+    private void keep(Location at){at.getWorld().addPluginChunkTicket(at.getBlockX()>>4,at.getBlockZ()>>4,plugin);}
     private void npcMarker(World world,GameMap.Npc npc) {
+        keep(new Location(world,npc.x,npc.y,npc.z));
         Villager v=world.spawn(new Location(world,npc.x,npc.y,npc.z,(float)npc.yaw,0),Villager.class,villager->{
             villager.setAI(false);villager.setGravity(false);villager.setInvulnerable(true);villager.setSilent(true);villager.setPersistent(false);villager.setCollidable(false);
             villager.setProfession(Arena.profession(npc.shop));
@@ -84,6 +88,7 @@ final class Editor implements Listener {
         markers.add(v);npcMarkers.put(v.getUniqueId(),npc);
     }
     private void label(Location at,String text,ItemStack helmet) {
+        keep(at);
         ArmorStand stand=at.getWorld().spawn(at,ArmorStand.class,a->{
             a.setGravity(false);a.setInvulnerable(true);a.setPersistent(false);a.setBasePlate(false);a.setSmall(true);
             a.customName(Text.mm(text));a.setCustomNameVisible(true);
