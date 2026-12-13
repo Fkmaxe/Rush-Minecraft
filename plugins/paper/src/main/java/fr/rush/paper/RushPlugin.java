@@ -155,7 +155,6 @@ public final class RushPlugin extends JavaPlugin implements Listener {
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args) {
         if(!(sender instanceof Player p)) {sender.sendMessage("Administration : python3 -m orchestrator.cli");return true;}
         String action=cmd.getName();
-        if(action.equals("shop")) {if(arena!=null)menus.shop(p);else Text.error(p,"La boutique n’existe que pendant une partie");return true;}
         if(action.equals("map")&&editor!=null){editor.command(p,args);return true;}
         if(action.equals("invsee")||action.equals("goto")) {
             if(args.length!=1){Text.error(p,"/"+action+" <pseudo>");return true;}

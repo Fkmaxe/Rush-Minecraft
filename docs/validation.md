@@ -2,6 +2,14 @@
 
 La référence actuelle est [rush-rules.md](rush-rules.md). Les comptes rendus plus anciens ci-dessous décrivent les profils testés à leur date, dont certaines règles ont depuis été remplacées.
 
+## Commande /shop retirée — 13 décembre 2026
+
+Le hub « Boutique » ne s’ouvre plus que par clic droit sur un PNJ central, avec la même condition qu’avant : être près de sa base. La commande `/shop` disparaît : déclaration, traitement, ligne du README et mention dans le message de début de partie.
+
+Pour ses achats, le test bot de `scripts/tests_gameplay.py` passe désormais par le PNJ central de sa base. Ce test n’a pas été relancé : il faut Node, absent sous WSL.
+
+Vérifié : compilation Maven, 75 tests Python OK. Le jar déclare 21 commandes, sans `shop`.
+
 ## TNT reprise de TNTFuncraft — 13 décembre 2026
 
 La physique TNT du plugin TNTFuncraft (Spigot 1.8.8) est reprise, sans son allumage :

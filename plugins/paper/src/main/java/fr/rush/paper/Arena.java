@@ -156,7 +156,7 @@ final class Arena implements Listener {
                     state="running";
                     for(UUID id:sides.keySet()) {if(!member(id))continue;Player p=Bukkit.getPlayer(id);p.setGameMode(GameMode.SURVIVAL);equip(p);
                         Text.title(p,rounds()?"<green><bold>Manche "+round:"<green><bold>C’est parti !","<gray>Protège les lits de départ de ton équipe",0,30,10);Text.sound(p,Sound.ENTITY_PLAYER_LEVELUP,1f);}
-                    broadcast((rounds()?"<green><bold>Manche "+round+" !</bold></green>":"<green><bold>La partie commence !</bold></green>")+" <gray>Chaque lit détruit donne +"+value("heart_bonus")/2+" cœurs à ton équipe (maximum +"+value("heart_bonus_cap")/2+"). Boutique : PNJ ou</gray> <white>/shop</white><gray>.</gray>");
+                    broadcast((rounds()?"<green><bold>Manche "+round+" !</bold></green>":"<green><bold>La partie commence !</bold></green>")+" <gray>Chaque lit détruit donne +"+value("heart_bonus")/2+" cœurs à ton équipe (maximum +"+value("heart_bonus_cap")/2+"). Boutique : clic droit sur un PNJ.</gray>");
                     plugin.event(round==1?"game_started":"round_started",Map.of("round",round),false);
                     checkWin();
                 } else for(Player p:Bukkit.getOnlinePlayers()){

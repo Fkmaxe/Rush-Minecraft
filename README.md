@@ -94,7 +94,6 @@ Le matchmaking forme deux équipes de taille exacte en conservant les groupes. U
 | `/private invite <pseudo>` | Envoyer un bouton « Rejoindre » à un joueur connecté |
 | `/private start` | Démarrer un salon complet, par son créateur |
 | `/leaderboard [global\|1v1\|2v2\|3v3\|4v4]` | Top 10 par Elo puis victoires |
-| `/shop` | Boutique, à proximité de sa base |
 | `/rush admin` | Voir les parties actives, modérateur ou administrateur |
 | `/rush admin abort <id>` | Annuler sans résultat, modérateur ou administrateur |
 | `/rush admin role <pseudo> <rôle>` | Changer un rôle, administrateur uniquement |

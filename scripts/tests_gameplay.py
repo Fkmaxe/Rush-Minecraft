@@ -135,8 +135,13 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
         req = o.get('requires')
         return not req or (rules[req] > 0 if req.startswith('max_') else rules[req])
     shown = [o for o in offers if available(o)]
+    hub = min((n for n in mdt['npcs'] if n['side'] == side and n['shop'] == 'tout'), key=lambda n: math.hypot(n['x'] - own[0]['spawn'][0], n['z'] - own[0]['spawn'][2]))
+    def open_hub():
+        # No /shop command: the shop hub opens only from a central NPC of the base.
+        console(f"tp RushBotA {hub['x']} {hub['y']} {hub['z'] - 1}"); time.sleep(.7)
+        exchange('npc', position=[hub['x'], hub['y'], hub['z']]); time.sleep(.25)
     def buy(o):
-        exchange('chat', message='/shop'); time.sleep(.25)
+        open_hub()
         exchange('click', slot=10 + 2 * categories.index(o['category'])); time.sleep(.25)
         same = [x for x in shown if x['category'] == o['category']]
         wait_for(lambda: exchange('state').get('tradeCount')==len(same),timeout=5,label='native merchant recipes')
@@ -168,7 +173,7 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     print(f'PASS {len(shown)} native merchant trades; purchased chestplates returned as items', flush=True)
     def open_offer(id_):
         o=offer(id_)
-        exchange('chat',message='/shop');time.sleep(.25)
+        open_hub()
         exchange('click',slot=10+2*categories.index(o['category']))
         same=[x for x in shown if x['category']==o['category']]
         wait_for(lambda:exchange('state').get('tradeCount')==len(same),timeout=5)

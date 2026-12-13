@@ -20,8 +20,6 @@ commands:
   leaderboard:
     aliases: [top]
     description: Classement global ou par mode
-  shop:
-    description: Boutique Rush
 
   map:
     aliases: [maps]
