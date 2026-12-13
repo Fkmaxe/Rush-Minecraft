@@ -52,7 +52,7 @@ def main():
     sub.add_parser('status')
     sub.add_parser('stop')
     test = sub.add_parser('deploy-test')
-    test.add_argument('--mode', choices=['1v1','2v2','3v3','4v4'], default='1v1')
+    test.add_argument('--mode', choices=['1v1','2v2','3v3','4v4','5v5'], default='1v1')
     test.add_argument('--timeout', type=int, default=240)
     role = sub.add_parser('role')
     role.add_argument('name')

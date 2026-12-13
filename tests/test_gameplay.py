@@ -64,7 +64,7 @@ class MdtMapTests(unittest.TestCase):
 
     def test_legacy_two_bed_map_becomes_main_beds(self):
         with tempfile.TemporaryDirectory() as out:
-            maps=Maps(out);old=copy.deepcopy(CLASSIC)|{'name':'vieille','modes':['1v1','5v5']}
+            maps=Maps(out);old=copy.deepcopy(CLASSIC)|{'name':'vieille','modes':['1v1','6v6']}
             old['beds']=[[-32,65,-3,'north'],[32,65,-3,'north']];maps._write('vieille',old)
             m=maps.load('vieille')
             self.assertEqual([(b['type'],b['owner'],b['spawn']) for b in m['beds']],[('main',0,old['spawns'][0]),('main',1,old['spawns'][1])])

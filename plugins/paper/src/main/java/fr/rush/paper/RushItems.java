@@ -27,7 +27,7 @@ final class RushItems implements Listener {
             cost.entrySet().forEach(e->out.put(Material.valueOf(e.getKey()),e.getValue().getAsInt()));return out;
         }
     }
-    static final List<String> MODES=List.of("1v1","2v2","3v3","4v4");
+    static final List<String> MODES=List.of("1v1","2v2","3v3","4v4","5v5");
     static final Set<String> REQUIREMENTS=Set.of("allow_obsidian","allow_bow","allow_knockback_enchant","max_pearls_per_life");
     private final RushPlugin plugin;
     final JsonObject rules;
@@ -85,13 +85,16 @@ final class RushItems implements Listener {
     int tier(ItemStack stack){return stack==null||!stack.hasItemMeta()?0:stack.getItemMeta().getPersistentDataContainer().getOrDefault(tierKey,PersistentDataType.INTEGER,0);}
 
     private static final org.bukkit.NamespacedKey LEAVE=new org.bukkit.NamespacedKey("rush","leave");
-    /** End-of-game hotbar item: back to the lobby (the spawn) at once. */
-    static ItemStack leaveItem() {
-        ItemStack stack=new ItemStack(Material.RED_BED);ItemMeta meta=stack.getItemMeta();
-        meta.displayName(Text.item("<green><bold>Retour au spawn</bold></green> <gray>(clic droit)"));
-        meta.getPersistentDataContainer().set(LEAVE,PersistentDataType.BYTE,(byte)1);stack.setItemMeta(meta);return stack;
+    /** End-of-game hotbar items, each running a /rush action: back to the lobby (the spawn); for admins, everyone to the lobby or a rematch. */
+    static ItemStack leaveItem(){return endItem(Material.RED_BED,"<green><bold>Retour au spawn</bold></green> <gray>(clic droit)","leave");}
+    static ItemStack endGameItem(){return endItem(Material.BARRIER,"<red><bold>Renvoyer tout le monde au lobby</bold></red> <gray>(admin)","endgame");}
+    static ItemStack rematchItem(){return endItem(Material.NETHER_STAR,"<gold><bold>Rematch</bold></gold> <gray>(admin, mêmes équipes)","rematch");}
+    private static ItemStack endItem(Material material,String name,String action) {
+        ItemStack stack=new ItemStack(material);ItemMeta meta=stack.getItemMeta();meta.displayName(Text.item(name));
+        meta.getPersistentDataContainer().set(LEAVE,PersistentDataType.STRING,action);stack.setItemMeta(meta);return stack;
     }
-    static boolean isLeaveItem(ItemStack stack){return stack!=null&&stack.hasItemMeta()&&stack.getItemMeta().getPersistentDataContainer().has(LEAVE);}
+    /** The /rush action of an end-of-game item, or null. */
+    static String endAction(ItemStack stack){return stack==null||!stack.hasItemMeta()?null:stack.getItemMeta().getPersistentDataContainer().get(LEAVE,PersistentDataType.STRING);}
     /** One display name per plain material (resources, blocks, food): every source uses it, so stacks keep merging. */
     static final Map<Material,String> NAMES=Map.ofEntries(
         Map.entry(Material.BRICK,"<#d08a4b>Bronze"),Map.entry(Material.IRON_INGOT,"<white>Fer"),

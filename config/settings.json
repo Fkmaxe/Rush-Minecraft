@@ -63,6 +63,19 @@
       "knockback_enchantment_horizontal": 0.08,
       "knockback_max_horizontal": 0.48,
       "knockback_max_vertical": 0.32
+    },
+    "5v5": {
+      "attack_speed": 1024,
+      "hurt_ticks": 20,
+      "knockback_horizontal": 0.3,
+      "knockback_vertical": 0.28,
+      "tnt_horizontal": 1.5,
+      "tnt_vertical": 0.85,
+      "knockback_sprint_horizontal": 0.08,
+      "knockback_sprint_vertical": 0.02,
+      "knockback_enchantment_horizontal": 0.08,
+      "knockback_max_horizontal": 0.48,
+      "knockback_max_vertical": 0.32
     }
   }
 }

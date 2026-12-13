@@ -141,7 +141,7 @@ misc:
         (folder / 'forwarding.secret').chmod(0o600)
         (folder / 'velocity.toml').write_text(f'''config-version = "2.7"
 bind = "{'127.0.0.1' if self.settings.get('test_offline') else '0.0.0.0'}:{self.settings['proxy_port']}"
-motd = "Rush MDT | 1v1 - 2v2 - 3v3 - 4v4{' | HORS LIGNE - non classé' if self.settings.get('offline_mode') else ''}"
+motd = "Rush MDT | 1v1 - 2v2 - 3v3 - 4v4 - 5v5{' | HORS LIGNE - non classé' if self.settings.get('offline_mode') else ''}"
 show-max-players = 100
 online-mode = {self.online_mode}
 force-key-authentication = false

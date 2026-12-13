@@ -22,7 +22,7 @@ import shutil
 from pathlib import Path
 
 NAME = re.compile(r'[a-z0-9_-]{1,24}')
-MODES = ('1v1', '2v2', '3v3', '4v4')
+MODES = ('1v1', '2v2', '3v3', '4v4', '5v5')
 SHOPS = ('blocs', 'armes', 'armures', 'equipement')
 NPC_SHOPS = SHOPS + ('tout',)
 GENERATORS = ('tout',)

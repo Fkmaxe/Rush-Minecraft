@@ -28,6 +28,7 @@ final class Moderation implements Listener {
     Moderation(RushPlugin plugin){this.plugin=plugin;}
     void start(){Bukkit.getScheduler().runTaskTimer(plugin,this::tick,20,20);}
     boolean isStaff(Player p){return staff.containsKey(p.getUniqueId());}
+    boolean isAdmin(Player p){return "admin".equals(staff.get(p.getUniqueId()));}
     boolean isFrozen(Player p){return frozen.contains(p.getUniqueId());}
     boolean isVanished(Player p){return vanished.contains(p.getUniqueId());}
 

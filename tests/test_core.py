@@ -95,6 +95,20 @@ class CoreTest(unittest.TestCase):
         self.assertNotIn(mid,self.core.active);self.assertEqual({},self.core.routing()['routes'])
         self.assertEqual('finished',self.core.db.execute('SELECT state FROM matches WHERE id=?',(mid,)).fetchone()[0])
 
+    def test_admin_after_game_lobby_and_rematch(self):
+        self.core.post_game=60
+        mid=self.match();self.core.finish(mid,0,self.stats(mid))
+        with self.assertRaises(RuleError):self.cmd(0,'rematch')  # Players are not admins.
+        self.core.db.execute("UPDATE players SET role='admin' WHERE id=?",(self.ids[0],))
+        self.cmd(0,'rematch')
+        self.assertNotIn(mid,self.core.active)
+        with self.assertRaises(RuleError):self.cmd(1,'queue','1v1')  # Waiting for the rematch.
+        self.core.tick()
+        new=next(iter(self.core.active))
+        self.assertNotEqual(mid,new);self.assertEqual(sorted(map(sorted,self.core.active[new]['teams'])),sorted([[self.ids[0]],[self.ids[1]]]))
+        self.core.tick();self.core.finish(new,1,self.stats(new));self.cmd(0,'endgame')
+        self.assertFalse(self.core.active);self.assertEqual({},self.core.routing()['routes'])
+
     def test_bad_result_cannot_award_scores(self):
         mid=self.match();stats=self.stats(mid)
         for winner,data in [(2,stats),(True,stats),(0,{}),(0,{**stats,self.ids[5]:{'kills':0,'deaths':0,'beds':0}})]:

@@ -115,7 +115,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
         p.getInventory().clear(); p.setGameMode(GameMode.ADVENTURE); p.teleport(new Location(world,0.5,65,0.5));
         p.getInventory().setItem(4,Menus.icon(Material.COMPASS,"<gold><bold>Menu Rush</bold></gold> <gray>(clic droit)","<gray>Jouer, équipe, amis, classements."));
         hud.join(p);
-        Text.title(p,"<gold><bold>RUSH</bold></gold>","<gray>MDT 1v1 • 2v2 • 3v3 • 4v4",10,40,15);
+        Text.title(p,"<gold><bold>RUSH</bold></gold>","<gray>MDT 1v1 • 2v2 • 3v3 • 4v4 • 5v5",10,40,15);
         Text.send(p,"<gray>Bienvenue,</gray> <yellow>"+p.getName()+"</yellow><gray> !</gray> "
             +"<click:run_command:'/rush'><hover:show_text:\"<gray>Ouvrir le menu\"><gold><bold>[Menu]</bold></gold></hover></click> "
             +"<click:run_command:'/rush 1v1'><hover:show_text:\"<gray>Rejoindre la file 1v1\"><green><bold>[Jouer 1v1]</bold></green></hover></click> "
@@ -172,7 +172,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
         if(action.equals("friend")&&args.length==0&&lobby()){menus.friends(p);return true;}
         if(action.equals("team")&&args.length==0&&lobby()){menus.team(p);return true;}
         if(action.equals("private")&&args.length==0&&lobby()){menus.privateMenu(p);return true;}
-        if(!lobby() && !Set.of("leave","status","leaderboard","friend","admin","spec","vanish","freeze","kick","ban","unban","mute","unmute","warn","history","report","sc","staff").contains(action)) {Text.error(p,"Commande indisponible ici : /rush leave pour revenir au lobby");return true;}
+        if(!lobby() && !Set.of("leave","endgame","rematch","status","leaderboard","friend","admin","spec","vanish","freeze","kick","ban","unban","mute","unmute","warn","history","report","sc","staff").contains(action)) {Text.error(p,"Commande indisponible ici : /rush leave pour revenir au lobby");return true;}
         String finalAction=action;
         api.command(p,action,args,result->{
             Text.ok(p,result.get("message").getAsString());
@@ -185,11 +185,11 @@ public final class RushPlugin extends JavaPlugin implements Listener {
     @Override public List<String> onTabComplete(CommandSender s,Command cmd,String label,String[] args) {
         List<String> choices;
         if(args.length==1) choices=switch(cmd.getName()) {
-            case "rush" -> List.of("1v1","2v2","3v3","4v4","leave","status","admin");
+            case "rush" -> List.of("1v1","2v2","3v3","4v4","5v5","leave","status","admin","endgame","rematch");
             case "team" -> List.of("invite","accept","deny","kick","leave","list");
             case "friend" -> List.of("add","accept","deny","remove","list");
             case "private" -> List.of("create","join","invite","start","list");
-            case "leaderboard" -> List.of("global","1v1","2v2","3v3","4v4");
+            case "leaderboard" -> List.of("global","1v1","2v2","3v3","4v4","5v5");
             case "kick","ban","unban","mute","unmute","warn","freeze","history","report","invsee","goto" -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
             case "spec" -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
             case "map" -> editor!=null?List.of("spawn","lit","tp","ile","pnj","gen","bordure","hauteur","vide","info","save","quitter")

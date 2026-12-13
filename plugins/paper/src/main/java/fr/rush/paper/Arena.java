@@ -310,9 +310,8 @@ final class Arena implements Listener {
     }
     @EventHandler public void move(PlayerMoveEvent e) {
         Player p=e.getPlayer();if(!sides.containsKey(p.getUniqueId()))return;
-        if(state.equals("waiting")||state.equals("countdown")) {
-            if(e.getTo().distanceSquared(spawn(sides.get(p.getUniqueId())))>9)e.setTo(spawn(sides.get(p.getUniqueId())));
-        } else if(respawning.contains(p.getUniqueId())) {
+        if(state.equals("waiting")||state.equals("countdown")||respawning.contains(p.getUniqueId())) {
+            // Before the start and while waiting to respawn: the player may look around but not move.
             Location from=e.getFrom(),to=e.getTo();
             if(from.getX()!=to.getX()||from.getY()!=to.getY()||from.getZ()!=to.getZ())e.setTo(from.clone().setDirection(to.getDirection()));
         } else if(state.equals("finished")&&e.getTo().getY()<Math.min(map.voidY,0)){e.setTo(spawn(sides.get(p.getUniqueId())));
@@ -331,7 +330,8 @@ final class Arena implements Listener {
     @EventHandler public void interact(PlayerInteractEvent e) {
         if(plugin.moderation.isFrozen(e.getPlayer()))return;
         if(plugin.items.id(e.getItem()).equals("fall_shield")){e.setUseItemInHand(Event.Result.DENY);return;}
-        if(RushItems.isLeaveItem(e.getItem())){e.setCancelled(true);if(e.getAction()!=Action.PHYSICAL)e.getPlayer().performCommand("rush leave");return;}
+        String endAction=RushItems.endAction(e.getItem());
+        if(endAction!=null){e.setCancelled(true);if(e.getAction()!=Action.PHYSICAL)e.getPlayer().performCommand("rush "+endAction);return;}
         if(e.getAction()==Action.RIGHT_CLICK_BLOCK&&e.getClickedBlock()!=null&&e.getClickedBlock().getType()==Material.TNT)
             plugin.event("tnt_interact",Map.of("player",e.getPlayer().getUniqueId().toString(),"item",e.getItem()==null?"AIR":e.getItem().getType().name(),"block",key(e.getClickedBlock()),"use_block",e.useInteractedBlock().name(),"playing",playing(e.getPlayer())),true);
         if(e.getAction()==Action.RIGHT_CLICK_BLOCK&&e.getClickedBlock()!=null&&e.getClickedBlock().getBlockData() instanceof org.bukkit.block.data.type.Bed){
@@ -677,6 +677,7 @@ final class Arena implements Listener {
         p.setHealth(Objects.requireNonNull(p.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH)).getValue());p.setFoodLevel(20);p.setFireTicks(0);
         p.getActivePotionEffects().forEach(effect->p.removePotionEffect(effect.getType()));
         p.getInventory().setItem(4,RushItems.leaveItem());p.getInventory().setHeldItemSlot(4);
+        if(plugin.moderation.isAdmin(p)){p.getInventory().setItem(2,RushItems.rematchItem());p.getInventory().setItem(6,RushItems.endGameItem());}
         p.setAllowFlight(true);p.setFlying(!p.isOnGround());
     }
     private void abort(String reason){state="finished";abortReason=reason;

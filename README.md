@@ -1,6 +1,6 @@
 # Rush Training
 
-Réseau Minecraft Java pour entraîner les joueurs d’un tournoi : lobby, parties Rush déployées à la demande, matchmaking Rush MDT 1v1/2v2/3v3/4v4, équipes, amis, parties privées et classements persistants.
+Réseau Minecraft Java pour entraîner les joueurs d’un tournoi : lobby, parties Rush déployées à la demande, matchmaking Rush MDT 1v1/2v2/3v3/4v4/5v5, équipes, amis, parties privées et classements persistants.
 
 **Client de référence : Java 1.9.4, comme Funcraft V2.** Le moteur est Paper 1.21.11, avec traduction ViaVersion/ViaBackwards sur Velocity et transfert d’identité BungeeGuard. Le combat est personnalisé, sans cooldown d’attaque. Ce projet n’utilise ni le code ni les cartes originales de Funcraft : les valeurs PvP et l’arène sont une première base à calibrer en jeu.
 
@@ -73,7 +73,7 @@ Le matchmaking forme deux équipes de taille exacte en conservant les groupes. U
 
 ## Commandes et menus
 
-`/rush` ou la boussole ouvre le menu : profil (Elo, rang, V/D, K/D), files 1v1/2v2/3v3/4v4 avec le nombre de joueurs en attente, équipe, amis, classements, parties privées, et maps pour les administrateurs. `/team`, `/friend` et `/private` sans argument ouvrent directement leur menu. Les menus ont un cadre, des icônes, des têtes de joueurs et indiquent l’action de chaque clic (gauche, droit, Maj).
+`/rush` ou la boussole ouvre le menu : profil (Elo, rang, V/D, K/D), files 1v1/2v2/3v3/4v4/5v5 avec le nombre de joueurs en attente, équipe, amis, classements, parties privées, et maps pour les administrateurs. `/team`, `/friend` et `/private` sans argument ouvrent directement leur menu. Les menus ont un cadre, des icônes, des têtes de joueurs et indiquent l’action de chaque clic (gauche, droit, Maj).
 
 **Interface en jeu.** Au lobby, le TAB affiche le grade (ADMIN, MODO), le pseudo et l’Elo de chaque joueur, avec en-tête et pied de page (joueurs en ligne, parties, file, ton Elo et ton rang). Un scoreboard personnel affiche grade, Elo, rang, victoires/défaites, K/D, équipe et file, et une barre d’action indique le temps de recherche. En partie, le scoreboard montre carte, temps, lits et joueurs en vie par équipe, mort subite et fin. Le TAB est coloré par équipe, avec les kills, les éliminés barrés et ses propres statistiques en pied de page. Des titres et des sons marquent le compte à rebours, le départ, les lits détruits, la mort, la réapparition, l’élimination et la victoire. Le chat affiche le grade et l’Elo au lobby, l’équipe en partie.
 
@@ -167,7 +167,7 @@ La référence complète est dans [docs/rush-rules.md](docs/rush-rules.md), mise
 - **Boutiques** : Le Bâtisseur, Le Terroriste, Le Tavernier et L’Armurier ; 17 offres reprenant les prix de référence. Menu de choix commun aux marchands centraux, puis commerce Minecraft natif ; accès direct aux échanges chez les quatre spécialistes latéraux. Les ressources sont déposées dans les cases d’entrée et consommées en récupérant le résultat. Les plastrons vendus sont en cuir.
 - **Générateurs** : un seul type, bronze 1 s, fer 15 s, or 60 s ; diamant à 3:00 puis toutes les 5 minutes, uniquement sur les îles de spawn.
 - **Construction** : hauteur du pont +9 blocs ; Y=72 sur MDT. Grès lisse, pierre de l’End et barrières en chêne noir de la carte cassables, restaurés à chaque manche.
-- **Format conservé** : 1v1/2v2/3v3/4v4, 9 îles, 8 lits (2 spawns, 6 îles), une seule manche par partie (`best_of: 1`, 3 ou 5 possibles). Lits détruits définitivement pour la manche, survie et respawn uniquement grâce au lit de spawn de l’équipe, remise à zéro entre manches et un résultat Elo par série.
+- **Format conservé** : 1v1/2v2/3v3/4v4/5v5, 9 îles, 8 lits (2 spawns, 6 îles), une seule manche par partie (`best_of: 1`, 3 ou 5 possibles). Lits détruits définitivement pour la manche, survie et respawn uniquement grâce au lit de spawn de l’équipe, remise à zéro entre manches et un résultat Elo par série.
 - **Autres réglages conservés** : TNT sans limite d’allumage, propulsion sans dégâts directs d’explosion, chutes actives, pas de dégâts alliés. Faim active en partie (steaks chez Le Tavernier), désactivée au lobby. Combat sans cooldown moderne, knockback configurable. Mort subite à 50 minutes, fin à 60 minutes.
 
 Les durabilités non précisées et les offres marquées « ! » sont distinguées des règles confirmées dans le document de référence. Les tests et leurs limites sont consignés dans [docs/validation.md](docs/validation.md).

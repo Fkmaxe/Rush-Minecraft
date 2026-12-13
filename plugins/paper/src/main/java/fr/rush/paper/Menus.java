@@ -71,17 +71,17 @@ final class Menus implements Listener {
         String queued=pr!=null&&pr.has("queue")&&!pr.get("queue").isJsonNull()?pr.getAsJsonObject("queue").get("mode").getAsString():null;
         Gui g=new Gui(6,"<dark_gray>Rush</dark_gray> <dark_gray>•</dark_gray> <gold><bold>Menu</bold></gold>");
         g.set(4,head(p.getName(),"<gold>"+p.getName(),profileLore(pr)),()->{});
-        String[] modes={"1v1","2v2","3v3","4v4"};Material[] icons={Material.WOODEN_SWORD,Material.STONE_SWORD,Material.IRON_SWORD,Material.DIAMOND_SWORD};int[] sizes={1,2,3,4};
-        for(int i=0;i<4;i++) {
+        String[] modes={"1v1","2v2","3v3","4v4","5v5"};Material[] icons={Material.WOODEN_SWORD,Material.STONE_SWORD,Material.IRON_SWORD,Material.DIAMOND_SWORD,Material.NETHERITE_SWORD};int[] sizes={1,2,3,4,5};
+        for(int i=0;i<5;i++) {
             String mode=modes[i];
             int waiting=net.has("queue")?net.getAsJsonObject("queue").get(mode).getAsInt():0;
             boolean in=mode.equals(queued);
             ItemStack item=count(icon(icons[i],"<yellow><bold>"+mode+"</bold></yellow> <gray>— Rush MDT classé",
                 "<gray>"+sizes[i]+" joueur(s) par équipe","<gray>En file : <yellow>"+waiting+"</yellow>/"+sizes[i]*2,"",
                 in?"<red>■ Clic : quitter la file":"<green>▶ Clic : rejoindre la file"),Math.max(1,waiting));
-            g.set(19+i*2,in?glow(item):item,()->{p.closeInventory();if(in)command(p,"leave");else command(p,"queue",mode);});
+            g.set(20+i,in?glow(item):item,()->{p.closeInventory();if(in)command(p,"leave");else command(p,"queue",mode);});
         }
-        g.set(38,icon(Material.WHITE_BANNER,"<aqua>Mon équipe","<gray>Joue en groupe (4 max).",pr!=null&&pr.getAsJsonArray("party").size()>0?"<gray>Membres : <white>"+pr.getAsJsonArray("party").size():"<dark_gray>Aucune équipe","","<yellow>▶ Clic : gérer"),()->team(p));
+        g.set(38,icon(Material.WHITE_BANNER,"<aqua>Mon équipe","<gray>Joue en groupe (5 max).",pr!=null&&pr.getAsJsonArray("party").size()>0?"<gray>Membres : <white>"+pr.getAsJsonArray("party").size():"<dark_gray>Aucune équipe","","<yellow>▶ Clic : gérer"),()->team(p));
         g.set(39,icon(Material.EMERALD,"<green>Mes amis","<gray>Demandes, présence, invitations.","","<yellow>▶ Clic : ouvrir"),()->friends(p));
         g.set(40,icon(Material.GOLD_INGOT,"<gold>Classements","<gray>Top 10 par Elo.","","<yellow>▶ Clic : ouvrir"),()->rankings(p,"global"));
         g.set(41,icon(Material.ENDER_EYE,"<light_purple>Parties privées","<gray>Entre amis, non classées.","","<yellow>▶ Clic : ouvrir"),()->privateMenu(p));
@@ -179,8 +179,8 @@ final class Menus implements Listener {
                     "<gray>Kills : <yellow>"+row.get("kills").getAsInt()+"</yellow> <dark_gray>|</dark_gray> <gray>Lits : <aqua>"+row.get("beds").getAsInt()),i),()->{});
             }
             if(i==0)g.set(22,icon(Material.STRUCTURE_VOID,"<gray>Aucune partie classée","<gray>Sois le premier !"),()->{});
-            String[] tabs={"global","1v1","2v2","3v3","4v4"};int[] tabSlots={45,46,47,51,52};
-            for(int t=0;t<5;t++){String tab=tabs[t];ItemStack item=icon(tab.equals("global")?Material.NETHER_STAR:Material.PAPER,(tab.equals(mode)?"<gold><bold>":"<yellow>")+tab,tab.equals(mode)?"<green>● Affiché":"<gray>Clic : afficher");
+            String[] tabs={"global","1v1","2v2","3v3","4v4","5v5"};int[] tabSlots={45,46,47,51,52,53};
+            for(int t=0;t<6;t++){String tab=tabs[t];ItemStack item=icon(tab.equals("global")?Material.NETHER_STAR:Material.PAPER,(tab.equals(mode)?"<gold><bold>":"<yellow>")+tab,tab.equals(mode)?"<green>● Affiché":"<gray>Clic : afficher");
                 g.set(tabSlots[t],tab.equals(mode)?glow(item):item,()->rankings(p,tab));}
             g.set(49,back(),()->main(p));
             g.frame().open(p);
@@ -191,9 +191,9 @@ final class Menus implements Listener {
     void privateMenu(Player p) {
         plugin.api.query(p,"private",new String[]{"list"},r->room(p,r.getAsJsonObject("room")),missing->{
             Gui g=new Gui(5,"<dark_gray>Rush •</dark_gray> <light_purple><bold>Parties privées</bold></light_purple>");
-            String[] modes={"1v1","2v2","3v3","4v4"};
-            for(int i=0;i<4;i++){String mode=modes[i];
-                g.set(10+i*2,icon(Material.ENDER_EYE,"<light_purple>Créer un salon "+mode,"<gray>Non classé, tu choisis les joueurs.","","<yellow>▶ Clic : créer"),()->{command(p,"private","create",mode);reopen(p,()->privateMenu(p));});}
+            String[] modes={"1v1","2v2","3v3","4v4","5v5"};
+            for(int i=0;i<5;i++){String mode=modes[i];
+                g.set(11+i,icon(Material.ENDER_EYE,"<light_purple>Créer un salon "+mode,"<gray>Non classé, tu choisis les joueurs.","","<yellow>▶ Clic : créer"),()->{command(p,"private","create",mode);reopen(p,()->privateMenu(p));});}
             g.set(31,icon(Material.TRIPWIRE_HOOK,"<aqua>Rejoindre avec un code","<gray>Code donné par le créateur."),()->suggest(p,"/private join ","Clique ici puis saisis le code"));
             g.set(40,back(),()->main(p));
             g.frame().open(p);

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import maps as mapdata
 
-MODES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4}
+MODES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4, "5v5": 5}
 ROLES = ('player', 'moderator', 'admin')
 TEAM_MAX = max(MODES.values())
 EDITOR_IDLE_SECONDS = 600
@@ -84,6 +84,7 @@ class Core:
         # After a result, players stay on the game server this long (free flight, no PvP) before the lobby.
         self.post_game = post_game
         self.stopping = {}
+        self.rematches = []  # Same teams again, launched as soon as a server slot is free.
         self.last_presence = time.monotonic()
         self.deployment_retry_at = 0
         from .moderation import Moderation  # Imports this module: loaded once Core exists.
@@ -127,6 +128,7 @@ class Core:
 
     def busy(self, p):
         return (p in self.routes or any(p in q['players'] for q in self.queue)
+                or any(p in team for r in self.rematches for team in r['teams'])
                 or any(p in r['players'] for r in self.rooms.values())
                 or any(e['owner'] == p for e in self.editors.values()))
 
@@ -214,6 +216,8 @@ class Core:
                 ranked = '<gray>non classé : mode hors ligne</gray>' if self.offline else '<gray>classé</gray>'
                 return {'message': f"<green>Recherche d’une partie</green> <gold><bold>{mode}</bold></gold> <dark_gray>•</dark_gray> {ranked}",
                         'lines': [f"<gray>{waiting}/{MODES[mode]*2} joueurs en file.</gray> " + button('Quitter', '/rush leave', 'red', 'Quitter la file')]}
+            if action in ('endgame', 'rematch'):
+                return self.after_game(p, action)
             if action == 'leave':
                 left = [q for q in self.queue if p in q['players']]
                 self.queue = [q for q in self.queue if p not in q['players']]
@@ -705,6 +709,17 @@ class Core:
                     self.editor_close(eid)
             if time.monotonic() < self.deployment_retry_at:
                 return
+            while self.rematches and self.deployer.available():
+                rematch = self.rematches.pop(0)
+                players = list(itertools.chain.from_iterable(rematch['teams']))
+                if not set(players) <= self.online:
+                    self.notify_all(players, "<red>✘</red> <gray>Rematch annulé : un joueur a quitté le serveur.</gray>")
+                    continue
+                try:
+                    self.launch(rematch['mode'], rematch['teams'], rematch['ranked'])
+                except RuleError:
+                    self.rematches.insert(0, rematch)
+                    return
             for mode, size in MODES.items():
                 while self.deployer.available():
                     entries = [q for q in self.queue if q['mode'] == mode]
@@ -814,6 +829,25 @@ class Core:
             self.deployer.stop(name, on_exit=on_exit) if on_exit else self.deployer.stop(name)
         else:
             self.stopping[name] = (time.monotonic() + self.stop_delay, on_exit)
+
+    def after_game(self, p, action):
+        """Admin, during the 3 minutes after a game: everyone back to the lobby now, or the same teams again."""
+        if self.role(p) != 'admin':
+            raise RuleError("Réservé aux admins")
+        mid = self.routes.get(p)
+        match = self.active.get(mid)
+        if not match or match['state'] != 'post':
+            raise RuleError("Aucune partie terminée ici")
+        players = list(itertools.chain.from_iterable(match['teams']))
+        if action == 'rematch':
+            self.rematches.append({'mode': match['mode'], 'teams': match['teams'], 'ranked': match['ranked']})
+            self.queue = [q for q in self.queue if not set(q['players']) & set(players)]
+        self.release(mid)
+        if action == 'rematch':
+            self.notify_all(players, f"<gold><bold>Rematch !</bold></gold> <gray>{self.name(p)} relance une partie {match['mode']} avec les mêmes équipes, transfert dans quelques secondes.</gray>")
+            return self.message("<gray>Rematch lancé.</gray>")
+        self.notify_all(players, f"<gray>{self.name(p)} a renvoyé tout le monde au lobby.</gray>", p)
+        return self.message("<gray>Tout le monde retourne au lobby.</gray>")
 
     def release(self, mid):
         match = self.active.pop(mid, None) or {}
