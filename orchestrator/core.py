@@ -43,7 +43,7 @@ def side_name(side):
 
 
 class Core:
-    def __init__(self, db: Path, deployer, log=lambda *a, **k: None, offline=False, maps=None, stop_delay=3.0, history=None):
+    def __init__(self, db: Path, deployer, log=lambda *a, **k: None, offline=False, maps=None, stop_delay=3.0, history=None, post_game=0.0):
         # Offline mode: names are not verified, so nothing may depend on identity
         # (no ranked results, no in-game administration).
         self.offline = offline
@@ -81,6 +81,8 @@ class Core:
         # A stopping Paper server kicks its players off the whole network: their route is removed
         # first so the proxy (1 s poll) moves them to the lobby, then the instance stops.
         self.stop_delay = stop_delay
+        # After a result, players stay on the game server this long (free flight, no PvP) before the lobby.
+        self.post_game = post_game
         self.stopping = {}
         self.last_presence = time.monotonic()
         self.deployment_retry_at = 0
@@ -681,8 +683,14 @@ class Core:
                         self.db.execute("UPDATE matches SET state='ready' WHERE id=?", (mid,))
                     self.log('match_ready', match=mid)
                 elif status == 'failed':
-                    self.abort(mid, 'process_failed_or_timeout')
+                    if m['state'] == 'post':
+                        self.release(mid)
+                    else:
+                        self.abort(mid, 'process_failed_or_timeout')
             now = time.monotonic()
+            for mid, m in list(self.active.items()):
+                if m['state'] == 'post' and now >= m['until']:
+                    self.release(mid)
             for name, (at, on_exit) in list(self.stopping.items()):
                 if now >= at:
                     del self.stopping[name]
@@ -715,7 +723,7 @@ class Core:
     def routing(self):
         with self.lock:
             routes = {p: mid for p, mid in self.routes.items()
-                      if (mid in self.active and self.active[mid]['state'] == 'ready')
+                      if (mid in self.active and self.active[mid]['state'] in ('ready', 'post'))
                       or (mid in self.editors and not self.editors[mid].get('saving') and self.deployer.status(mid) == 'ready')}
             messages, self.notes = self.notes, {}
             return {'servers': self.deployer.servers(), 'routes': routes, 'messages': messages, 'kicks': self.moderation.pop_kicks()}
@@ -782,7 +790,10 @@ class Core:
             record = self.active.get(mid, {}).get('record')
             if record:
                 self.history.finish(record, winner, stats, before_after)
-            self.release(mid)
+            if self.post_game > 0 and mid in self.active:
+                self.active[mid].update(state='post', until=time.monotonic() + self.post_game)
+            else:
+                self.release(mid)
             self.log('match_finished', match=mid, winner=winner, ranked=bool(row['ranked']))
             for side, team in enumerate(teams):
                 for p in team:

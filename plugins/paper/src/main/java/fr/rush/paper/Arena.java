@@ -58,7 +58,7 @@ final class Arena implements Listener {
     private final int[] roundWins={0,0};
     private final int bestOf;
     private String state="waiting";
-    private int seconds, countdown=5, elapsed, round=1, roundEnd, generatorTicks;
+    private int seconds, countdown=5, elapsed, round=1, roundEnd, generatorTicks, postGame;
     private boolean sending;
     private JsonObject result;
     private String abortReason;
@@ -169,7 +169,7 @@ final class Arena implements Listener {
             if(elapsed>=timeLimit)abort("draw_time_limit");
             if(elapsed%30==0)plugin.event("performance",Map.of("tps",Bukkit.getTPS()[0],"players",Bukkit.getOnlinePlayers().size()),true);
         } else if(state.equals("round_end")&&--roundEnd<=0)resetRound();
-        else if(state.equals("finished")&&seconds%5==0&&!sending)submit();
+        else if(state.equals("finished")){if(postGame>0)postGame--;if(seconds%5==0&&!sending)submit();}
         hud();
     }
     /** Every 5 ticks: each generator keeps its own period (half a second is possible). */
@@ -213,6 +213,7 @@ final class Arena implements Listener {
         else if(state.equals("countdown"))lines.add("<gray>Départ dans <yellow>"+(countdown+1)+" s");
         else if(state.equals("waiting"))lines.add("<gray>Joueurs : <yellow>"+sides.keySet().stream().filter(id->Bukkit.getPlayer(id)!=null).count()+"/"+sides.size());
         else if(state.equals("round_end"))lines.add("<gray>Manche suivante dans <yellow>"+roundEnd+" s");
+        else if(state.equals("finished")&&abortReason==null)lines.add("<gray>Retour au spawn dans <yellow>"+Text.clock(postGame));
         else lines.add("<gray>Partie terminée");
         for(int side:new int[]{1,0}) {
             int team=side;StringBuilder mains=new StringBuilder();
@@ -295,6 +296,7 @@ final class Arena implements Listener {
         Text.title(p,"<gold><bold>Rush "+mode,"<gray>Carte <white>"+map.name+"</white> • équipe "+Text.side(side),10,50,10);
         Text.send(p,"<gray>Tu joues dans l’équipe</gray> "+Text.side(side)+"<gray>. Protège tes lits de départ et détruis les lits adverses et intermédiaires !</gray>");
         if(state.equals("running")&&!eliminated.contains(p.getUniqueId())){p.setGameMode(GameMode.SURVIVAL);equip(p);}
+        if(state.equals("finished"))afterGame(p);
         hud();
     }
     /** Between the first start and the end, leaving is a forfeit (also between rounds). */
@@ -313,6 +315,7 @@ final class Arena implements Listener {
         } else if(respawning.contains(p.getUniqueId())) {
             Location from=e.getFrom(),to=e.getTo();
             if(from.getX()!=to.getX()||from.getY()!=to.getY()||from.getZ()!=to.getZ())e.setTo(from.clone().setDirection(to.getDirection()));
+        } else if(state.equals("finished")&&e.getTo().getY()<Math.min(map.voidY,0)){e.setTo(spawn(sides.get(p.getUniqueId())));
         } else if(playing(p)&&e.getTo().getY()<Math.min(map.voidY,0)){fellInVoid.add(p.getUniqueId());p.setHealth(0);}
     }
 
@@ -328,6 +331,7 @@ final class Arena implements Listener {
     @EventHandler public void interact(PlayerInteractEvent e) {
         if(plugin.moderation.isFrozen(e.getPlayer()))return;
         if(plugin.items.id(e.getItem()).equals("fall_shield")){e.setUseItemInHand(Event.Result.DENY);return;}
+        if(RushItems.isLeaveItem(e.getItem())){e.setCancelled(true);if(e.getAction()!=Action.PHYSICAL)e.getPlayer().performCommand("rush leave");return;}
         if(e.getAction()==Action.RIGHT_CLICK_BLOCK&&e.getClickedBlock()!=null&&e.getClickedBlock().getType()==Material.TNT)
             plugin.event("tnt_interact",Map.of("player",e.getPlayer().getUniqueId().toString(),"item",e.getItem()==null?"AIR":e.getItem().getType().name(),"block",key(e.getClickedBlock()),"use_block",e.useInteractedBlock().name(),"playing",playing(e.getPlayer())),true);
         if(e.getAction()==Action.RIGHT_CLICK_BLOCK&&e.getClickedBlock()!=null&&e.getClickedBlock().getBlockData() instanceof org.bukkit.block.data.type.Bed){
@@ -344,9 +348,9 @@ final class Arena implements Listener {
         }
     }
     @EventHandler public void sneak(PlayerToggleSneakEvent e){temporarySneak.remove(e.getPlayer().getUniqueId());}
-    @EventHandler public void drop(PlayerDropItemEvent e){if(plugin.items.starter(e.getItemDrop().getItemStack()))e.setCancelled(true);}
+    @EventHandler public void drop(PlayerDropItemEvent e){if(plugin.items.starter(e.getItemDrop().getItemStack())||state.equals("finished"))e.setCancelled(true);}
     @EventHandler(ignoreCancelled=true) public void pickup(EntityPickupItemEvent e){
-        if(e.getEntity() instanceof Player p&&respawning.contains(p.getUniqueId()))e.setCancelled(true);
+        if(e.getEntity() instanceof Player p&&(respawning.contains(p.getUniqueId())||state.equals("finished")))e.setCancelled(true);
     }
     @EventHandler(ignoreCancelled=true) public void storeStarter(InventoryClickEvent e){
         if(e.getView().getTopInventory().getType()!=InventoryType.CRAFTING&&(plugin.items.starter(e.getCurrentItem())||plugin.items.starter(e.getCursor())))e.setCancelled(true);
@@ -583,6 +587,7 @@ final class Arena implements Listener {
         if(state.equals("running")&&!eliminated.contains(p.getUniqueId())){respawning.add(p.getUniqueId());for(Player other:Bukkit.getOnlinePlayers())if(!other.equals(p))other.hidePlayer(plugin,p);}
         Bukkit.getScheduler().runTask(plugin,()-> {
             if(concealed(p)&&(eliminated.contains(p.getUniqueId())||!state.equals("running")))reveal(p);
+            if(state.equals("finished")){afterGame(p);return;}
             if(eliminated.contains(p.getUniqueId())){p.setGameMode(GameMode.SPECTATOR);if(state.equals("running"))Text.title(p,"<red><bold>ÉLIMINÉ","<gray>Tu peux observer la fin de la partie",5,60,10);return;}
             if(!state.equals("running")){p.setGameMode(GameMode.SPECTATOR);return;}
             conceal(p);
@@ -653,7 +658,11 @@ final class Arena implements Listener {
         state="finished";
         result=new JsonObject();result.addProperty("match",plugin.config.get("id").getAsString());result.addProperty("winner",winner);
         JsonObject scores=new JsonObject();stats.forEach((id,s)->{JsonObject score=new JsonObject();score.addProperty("kills",s[0]);score.addProperty("deaths",s[1]);score.addProperty("beds",s[2]);scores.add(id.toString(),score);});result.add("stats",scores);
-        broadcast("<gold><bold>Victoire de l’équipe</bold></gold> "+Text.side(winner)+" <gold><bold>!</bold></gold> <gray>"+(rounds()?"("+roundWins[winner]+" - "+roundWins[1-winner]+") ":"")+"Retour au lobby dans quelques secondes.</gray>");
+        postGame=value("post_game_seconds");
+        broadcast("<gold><bold>Victoire de l’équipe</bold></gold> "+Text.side(winner)+" <gold><bold>!</bold></gold> <gray>"+(rounds()?"("+roundWins[winner]+" - "+roundWins[1-winner]+") ":"")
+            +"Retour au spawn dans "+Text.clock(postGame)+", ou avec le lit de ta barre.</gray>");
+        for(UUID id:new ArrayList<>(respawning)){Player p=Bukkit.getPlayer(id);if(p!=null)reveal(p);}
+        for(Player p:Bukkit.getOnlinePlayers())if(sides.containsKey(p.getUniqueId()))afterGame(p);
         for(Player p:Bukkit.getOnlinePlayers()) {
             Integer side=sides.get(p.getUniqueId());if(side==null)continue;
             if(side==winner){Text.title(p,"<gold><bold>VICTOIRE !","<gray>Bien joué",5,70,15);Text.sound(p,Sound.UI_TOAST_CHALLENGE_COMPLETE,1f);}
@@ -661,6 +670,14 @@ final class Arena implements Listener {
         }
         plugin.event("game_finished",Map.of("winner",winner,"seconds",elapsed,"rounds",List.of(roundWins[0],roundWins[1])),false);
         Bukkit.getScheduler().runTaskLater(plugin,this::submit,60);
+    }
+    /** After the result: free flight, no PvP (damage needs playing()), an empty inventory and the item back to the spawn. */
+    private void afterGame(Player p) {
+        p.setGameMode(GameMode.SURVIVAL);p.getInventory().clear();p.getInventory().setArmorContents(new ItemStack[4]);
+        p.setHealth(Objects.requireNonNull(p.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH)).getValue());p.setFoodLevel(20);p.setFireTicks(0);
+        p.getActivePotionEffects().forEach(effect->p.removePotionEffect(effect.getType()));
+        p.getInventory().setItem(4,RushItems.leaveItem());p.getInventory().setHeldItemSlot(4);
+        p.setAllowFlight(true);p.setFlying(!p.isOnGround());
     }
     private void abort(String reason){state="finished";abortReason=reason;
         if(reason.startsWith("draw"))for(Player p:Bukkit.getOnlinePlayers())Text.title(p,"<yellow><bold>MATCH NUL","<gray>Aucun point attribué",5,60,10);

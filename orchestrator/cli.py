@@ -171,7 +171,8 @@ def main():
         processes = Processes(ROOT,settings,token,(runtime/'forwarding.secret').read_text().strip(),log)
         from .maps import Maps
         from .history import History
-        core = Core(runtime/'rush.sqlite3',processes,log,offline=bool(settings.get('offline_mode')),maps=Maps(runtime/'maps'),history=History(runtime/'history'))
+        core = Core(runtime/'rush.sqlite3',processes,log,offline=bool(settings.get('offline_mode')),maps=Maps(runtime/'maps'),history=History(runtime/'history'),
+                    post_game=float(settings['gameplay'].get('post_game_seconds', 0)))
         if settings.get('offline_mode'):
             log('offline_mode_enabled')
             print('ATTENTION : mode hors ligne, pseudos non vérifiés, parties non classées.', flush=True)

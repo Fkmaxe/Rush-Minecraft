@@ -16,6 +16,7 @@
   "sudden_death_seconds": 3000,
   "time_limit_seconds": 3600,
   "best_of": 1,
+  "post_game_seconds": 180,
   "round_end_seconds": 5,
   "allow_intermediate_beds": true,
   "heart_bonus": 4,

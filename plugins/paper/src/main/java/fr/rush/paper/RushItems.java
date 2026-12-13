@@ -40,9 +40,9 @@ final class RushItems implements Listener {
         this.plugin=plugin;itemKey=new NamespacedKey(plugin,"item");starterKey=new NamespacedKey(plugin,"starter");tierKey=new NamespacedKey(plugin,"armor_tier");
         rules=resource("gameplay.json").getAsJsonObject();
         if(plugin.config.has("gameplay"))plugin.config.getAsJsonObject("gameplay").entrySet().forEach(e->rules.add(e.getKey(),e.getValue()));
-        for(String key:List.of("respawn_seconds","spawn_protection_seconds","starter_armor_protection","starter_chest_protection","generator_cap","item_despawn_seconds","sudden_death_seconds","time_limit_seconds"))
+        for(String key:List.of("post_game_seconds","respawn_seconds","spawn_protection_seconds","starter_armor_protection","starter_chest_protection","generator_cap","item_despawn_seconds","sudden_death_seconds","time_limit_seconds"))
             if(!Double.isFinite(rules.get(key).getAsDouble())||rules.get(key).getAsInt()<0)throw new IllegalArgumentException("Règle invalide : "+key);
-        if(seconds("respawn_seconds")>30||seconds("item_despawn_seconds")<1||seconds("generator_cap")<1)throw new IllegalArgumentException("Limites de jeu invalides");
+        if(seconds("post_game_seconds")>600||seconds("respawn_seconds")>30||seconds("item_despawn_seconds")<1||seconds("generator_cap")<1)throw new IllegalArgumentException("Limites de jeu invalides");
         for(var entry:rules.getAsJsonObject("generator_seconds").entrySet())if(entry.getValue().getAsInt()<1)throw new IllegalArgumentException("Période de génération invalide");
         JsonArray source=plugin.config.has("shop")&&!plugin.config.get("shop").isJsonNull()?plugin.config.getAsJsonArray("shop"):resource("shop.json").getAsJsonArray();
         List<Offer> parsed=new ArrayList<>();Set<String> ids=new HashSet<>();
@@ -84,6 +84,14 @@ final class RushItems implements Listener {
     boolean starter(ItemStack stack){return stack!=null&&stack.hasItemMeta()&&stack.getItemMeta().getPersistentDataContainer().has(starterKey);}
     int tier(ItemStack stack){return stack==null||!stack.hasItemMeta()?0:stack.getItemMeta().getPersistentDataContainer().getOrDefault(tierKey,PersistentDataType.INTEGER,0);}
 
+    private static final org.bukkit.NamespacedKey LEAVE=new org.bukkit.NamespacedKey("rush","leave");
+    /** End-of-game hotbar item: back to the lobby (the spawn) at once. */
+    static ItemStack leaveItem() {
+        ItemStack stack=new ItemStack(Material.RED_BED);ItemMeta meta=stack.getItemMeta();
+        meta.displayName(Text.item("<green><bold>Retour au spawn</bold></green> <gray>(clic droit)"));
+        meta.getPersistentDataContainer().set(LEAVE,PersistentDataType.BYTE,(byte)1);stack.setItemMeta(meta);return stack;
+    }
+    static boolean isLeaveItem(ItemStack stack){return stack!=null&&stack.hasItemMeta()&&stack.getItemMeta().getPersistentDataContainer().has(LEAVE);}
     /** One display name per plain material (resources, blocks, food): every source uses it, so stacks keep merging. */
     static final Map<Material,String> NAMES=Map.ofEntries(
         Map.entry(Material.BRICK,"<#d08a4b>Bronze"),Map.entry(Material.IRON_INGOT,"<white>Fer"),

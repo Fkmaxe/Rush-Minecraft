@@ -83,6 +83,18 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(2,len(rows));self.assertEqual(1,sum(r['wins'] for r in rows));self.assertEqual(2000,sum(r['rating'] for r in rows))
         self.assertFalse(self.core.routes);self.assertFalse(self.deployer.matches)
 
+    def test_players_stay_after_result_then_lobby(self):
+        self.core.post_game=60
+        mid=self.match();self.core.finish(mid,0,self.stats(mid))
+        self.assertEqual('post',self.core.active[mid]['state'])
+        self.assertEqual({self.ids[0]:mid,self.ids[1]:mid},self.core.routing()['routes'])
+        self.cmd(0,'leave')  # The lobby item: only this player goes back.
+        self.assertEqual({self.ids[1]:mid},self.core.routing()['routes'])
+        self.core.tick();self.assertIn(mid,self.core.active)
+        self.core.active[mid]['until']=0;self.core.tick()
+        self.assertNotIn(mid,self.core.active);self.assertEqual({},self.core.routing()['routes'])
+        self.assertEqual('finished',self.core.db.execute('SELECT state FROM matches WHERE id=?',(mid,)).fetchone()[0])
+
     def test_bad_result_cannot_award_scores(self):
         mid=self.match();stats=self.stats(mid)
         for winner,data in [(2,stats),(True,stats),(0,{}),(0,{**stats,self.ids[5]:{'kills':0,'deaths':0,'beds':0}})]:
