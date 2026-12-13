@@ -20,6 +20,11 @@ class GameplayTests(unittest.TestCase):
             subprocess.run(['javac','-d',out,str(ROOT/'plugins/paper/src/main/java/fr/rush/paper/CombatPhysics.java'),str(ROOT/'tests/java/CombatPhysicsCheck.java')],check=True,capture_output=True)
             subprocess.run(['java','-cp',out,'fr.rush.paper.CombatPhysicsCheck'],check=True,capture_output=True)
 
+    def test_tnt_launch(self):
+        with tempfile.TemporaryDirectory() as out:
+            subprocess.run(['javac','-d',out,str(ROOT/'plugins/paper/src/main/java/fr/rush/paper/TntPhysics.java'),str(ROOT/'tests/java/TntPhysicsCheck.java')],check=True,capture_output=True)
+            subprocess.run(['java','-cp',out,'fr.rush.paper.TntPhysicsCheck'],check=True,capture_output=True)
+
     def test_typed_generators_merge_into_one_per_island(self):
         # Before the single generator kind: four typed generators per base, two at the mid.
         with tempfile.TemporaryDirectory() as out:

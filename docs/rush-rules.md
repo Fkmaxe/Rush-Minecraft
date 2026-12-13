@@ -19,6 +19,16 @@ Le « Smooth Sandstone » du client 1.9.4 est le matériau moderne `CUT_SANDSTON
 
 Une TNT allumée porte une étiquette qui la suit, affichant le temps restant avec deux décimales, par exemple **`1.45s`**. Ce sont des centièmes de seconde ; la précision effective suit les ticks Minecraft (0,05 s). Le compte à rebours suit la mèche réelle, y compris pour une TNT amorcée par une autre explosion. L’étiquette disparaît avec la TNT.
 
+**Saut TNT, repris du plugin TNTFuncraft** (depuis le 13 décembre 2026). Un joueur assez près de la TNT, c’est-à-dire dont la hitbox touche celle de la TNT élargie de 1,5 bloc (`tnt_jump_reach`, environ 2,3 blocs entre les centres), est projeté **dans la direction où il regarde**, inclinaison comprise. Sa vitesse horizontale vaut les dégâts qu’aurait faits l’explosion en 1.8, divisés par 15 (`tnt_jump_divisor`) ; sa vitesse verticale est fixe (`tnt_vertical: 1.0`). Ces dégâts 1.8 baissent avec la distance, avec les blocs entre la TNT et le joueur, et avec l’armure (4 % par point, enchantements non comptés). Regarder vers le bas fait donc monter sans avancer. La distance de chute repart de zéro au décollage. Toute TNT fait sauter, y compris celle d’un adversaire.
+
+Chaque joueur à 8 blocs ou moins reçoit aussi la poussée vanilla, du centre de l’explosion vers ses yeux, plus faible avec la distance et derrière des blocs. Elle s’ajoute au saut ; hors de la zone de saut, elle s’ajoute à l’élan du joueur, qui garde sa trajectoire s’il est en vol. Avec le kit (4 points d’armure), dos à la TNT à 1 bloc, le calcul donne 3,44 de vitesse horizontale et 1,74 de vitesse verticale, soit environ 37 blocs de portée pour 16 de haut selon la simulation ; à 2,5 blocs, hors de la zone, il ne reste que la poussée (environ 4 blocs).
+
+**Dégâts de TNT** : les dégâts d’explosion vanilla sont divisés par 15 (`tnt_damage_divisor`) avant l’armure. Sa propre TNT blesse, celle d’un coéquipier non. Un joueur tué par la TNT d’un adversaire, ou qui tombe dans le vide dans les 10 secondes, compte comme un kill pour celui qui l’a allumée.
+
+**Mèche** : une TNT allumée tombe droit, sans l’écart aléatoire vanilla. Une TNT amorcée par une autre explosion reçoit une mèche complète de 4 secondes (`chain_tnt_fuse_seconds`, 0 pour la mèche vanilla de 0,5 à 1,45 s) et reste attribuée à celui qui a allumé la première.
+
+**Chutes** : les dégâts de chute sont divisés par 5 (`fall_damage_divisor`) avant l’armure et Chute amortie, qui ne les réduisent donc qu’une fois.
+
 Le feu est désactivé : le briquet sert à allumer les TNT, sans poser de feu. La combustion et les dégâts de feu/lave sont désactivés.
 
 **Un lit détruit reste détruit jusqu’à la fin de la manche**, qu’il soit de départ ou intermédiaire. Il ne change jamais de propriétaire. Chaque équipe n’a **qu’un lit de spawn** ; c’est le seul qui permet de réapparaître et qui compte pour sa survie : une fois perdu, ses joueurs encore vivants continuent, mais leur prochaine mort les élimine. Les autres îles (6 sur MDT) ont un lit normal.
@@ -114,7 +124,7 @@ Les éléments suivants existaient déjà et ne sont pas redéfinis par la liste
 - **Départ** : pendant l’attente et le compte à rebours, les joueurs sont immobilisés comme pendant la réapparition (ils peuvent regarder autour d’eux).
 - MDT 1v1/2v2/3v3/4v4/5v5 (groupes de 5 maximum), carte à 9 îles et 8 lits. **Une seule manche par partie** (`best_of: 1`, depuis le 13 décembre 2026) : aucune notion de manche n’apparaît alors (ni numéro, ni score, ni « BO1 »). 3 ou 5 restent possibles.
 - TNT adverse nécessaire pour détruire un lit ; lit allié protégé. Les lits intermédiaires sont détruits définitivement pour la manche et n’ouvrent aucun point de réapparition. Seul le lit de spawn de l’équipe, tant qu’il est actif, permet de réapparaître.
-- Aucune limite de TNT allumées en même temps (`max_tnt_per_team: 0`), mèche vanilla de 4 secondes, propulsion TNT sans dégâts directs d’explosion. Dégâts de chute actifs.
+- Aucune limite de TNT allumées en même temps (`max_tnt_per_team: 0`), mèche vanilla de 4 secondes. Saut TNT, dégâts de TNT ÷15 et de chute ÷5 repris de TNTFuncraft : voir « TNT, feu et lits ».
 - Les blocs posés par les joueurs se cassent, ainsi que le grès lisse (`SMOOTH_SANDSTONE`, `CUT_SANDSTONE`) , la pierre de l’End et les barrières en chêne noir (`DARK_OAK_FENCE`) de la carte ; la TNT casse les blocs posés et ces barrières ; ces blocs de la carte sont remis en place à la manche suivante. Aucun bloc ne peut être posé sur les deux blocs juste au-dessus d’un lit de spawn ; autour, rien n’est interdit.
 - Pas de dégâts alliés, combat sans cooldown moderne ; coefficients PvP dans `config/settings.json`.
 - Les parties se jouent toujours de nuit (heure fixe 18000, minuit), sans cycle jour/nuit ni météo. Le lobby et l’éditeur restent de jour.

@@ -59,7 +59,8 @@ final class RushItems implements Listener {
         for(String type:GameMap.RESOURCES)period(type);
         int bestOf=seconds("best_of");
         if(bestOf<1||bestOf>5||bestOf%2==0)throw new IllegalArgumentException("best_of : 1, 3 ou 5");
-        for(String key:List.of("max_tnt_per_team","max_pearls_per_life","heart_bonus","heart_bonus_cap","round_end_seconds","diamond_first_spawn_seconds","starter_blocks","starter_feather_falling","first_spawn_feather_falling"))if(seconds(key)<0)throw new IllegalArgumentException("Règle invalide : "+key);
+        for(String key:List.of("max_tnt_per_team","max_pearls_per_life","heart_bonus","heart_bonus_cap","round_end_seconds","diamond_first_spawn_seconds","starter_blocks","starter_feather_falling","first_spawn_feather_falling","chain_tnt_fuse_seconds"))if(seconds(key)<0)throw new IllegalArgumentException("Règle invalide : "+key);
+        for(String key:List.of("tnt_damage_divisor","fall_damage_divisor"))if(!Double.isFinite(number(key))||number(key)<1)throw new IllegalArgumentException("Diviseur invalide (1 minimum) : "+key);
         if(seconds("starter_pickaxe_uses")<1||seconds("starter_pickaxe_uses")>Material.STONE_PICKAXE.getMaxDurability())throw new IllegalArgumentException("Durabilité de la pioche de départ invalide");
         if(seconds("starter_blocks")>64)throw new IllegalArgumentException("64 blocs maximum au départ");
         for(var reward:rules.getAsJsonObject("extra_bed_rewards").entrySet()) {
@@ -73,6 +74,7 @@ final class RushItems implements Listener {
         catch(IOException e){throw new IllegalStateException(name,e);}
     }
     int seconds(String key){return rules.get(key).getAsInt();}
+    double number(String key){return rules.get(key).getAsDouble();}
     boolean enabled(String key){return rules.get(key).getAsBoolean();}
     int period(String type){return rules.getAsJsonObject("generator_seconds").get(type).getAsInt();}    /** Offers locked by the MDT rules (obsidian, bow, pearls, knockback) are neither shown nor sold. */
     boolean available(Offer offer) {

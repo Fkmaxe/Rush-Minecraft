@@ -2,6 +2,33 @@
 
 La référence actuelle est [rush-rules.md](rush-rules.md). Les comptes rendus plus anciens ci-dessous décrivent les profils testés à leur date, dont certaines règles ont depuis été remplacées.
 
+## TNT reprise de TNTFuncraft — 13 décembre 2026
+
+La physique TNT du plugin TNTFuncraft (Spigot 1.8.8) est reprise, sans son allumage :
+- saut dans la direction du regard quand la hitbox touche la zone de la TNT : vitesse = dégâts 1.8 ÷ 15, verticale 1,0 ;
+- poussée vanilla jusqu’à 8 blocs, ajoutée à l’élan des autres joueurs ;
+- exposition vanilla : les blocs protègent ;
+- TNT allumée sans écart ;
+- mèche de 4 s en réaction en chaîne ;
+- dégâts de TNT ÷ 15, sans dégâts alliés, avec le kill pour celui qui l’a allumée ;
+- dégâts de chute ÷ 5.
+
+Les calculs sont isolés dans `TntPhysics`.
+
+Compilation Maven hors ligne réussie. `python3 -m unittest discover -s tests` : **75 tests OK**. Parmi eux, `test_tnt_launch` vérifie :
+- la grille d’exposition de 45 points, décalage vanilla compris ;
+- les dégâts 1.8 à 1 bloc : 53 sans armure, 44,52 avec 4 points ;
+- le saut à 1 bloc avec le kit : 3,44 à l’horizontale, 1,74 à la verticale ;
+- la poussée seule à 2,5 blocs : 0,58 et 0,36 ;
+- le plafond client de 3,9 par axe.
+
+**Non testé en jeu** : les bots ne tournent pas sous WSL (pas de Node), et rien n’a été déployé sur la VM. À vérifier en partie avec des clients 1.9.4 :
+- la portée réelle du saut ;
+- le saut avec deux TNT ;
+- la poussée d’un joueur en vol ;
+- la réaction en chaîne à 4 s ;
+- les dégâts et les kills attribués.
+
 ## Drops groupés aux pieds — 9 décembre 2026
 
 Les objets lâchés à la mort apparaissent à la position exacte des pieds, avec une vitesse initiale nulle, au lieu de la dispersion vanilla. La liste de drops vanilla est vidée pour éviter les doublons. Les trois pièces de cuir gratuites restent exclues ; la protection contre les explosions et l’expiration restent inchangées.

@@ -14,6 +14,7 @@ import org.bukkit.event.player.*;
 import org.bukkit.event.inventory.*;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scoreboard.*;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import java.util.*;
 
@@ -54,6 +55,10 @@ final class Arena implements Listener {
     /** Ticks per generator and resource: a "tout" generator keeps one schedule per resource. */
     private final Map<GameMap.Gen,Map<String,Integer>> genTicks=new HashMap<>();
     private final Map<UUID,ArmorStand> tntLabels=new HashMap<>();
+    /** Each player's latest motion, from his moves or a blast: Paper keeps no client velocity for a push to add to. */
+    private final Map<UUID,Motion> motions=new HashMap<>();
+    private record Motion(TntPhysics.Velocity velocity,int tick,boolean blast){}
+    private static final int VANILLA_FUSE=80;
     private final double[] maxHealth={20,20};
     private final int[] roundWins={0,0};
     private final int bestOf;
@@ -301,7 +306,7 @@ final class Arena implements Listener {
     }
     /** Between the first start and the end, leaving is a forfeit (also between rounds). */
     private boolean inMatch(){return state.equals("running")||state.equals("round_end")||(state.equals("countdown")&&round>1);}
-    @EventHandler public void quit(PlayerQuitEvent e){if(inMatch()&&sides.containsKey(e.getPlayer().getUniqueId())&&!eliminated.contains(e.getPlayer().getUniqueId())){
+    @EventHandler public void quit(PlayerQuitEvent e){motions.remove(e.getPlayer().getUniqueId());if(inMatch()&&sides.containsKey(e.getPlayer().getUniqueId())&&!eliminated.contains(e.getPlayer().getUniqueId())){
         broadcast(colored(e.getPlayer().getUniqueId())+" <gray>a quitté la partie</gray> <dark_red>(abandon)</dark_red>");forfeit(e.getPlayer());}}
     void forfeit(Player p) {
         if(!inMatch())return;
@@ -450,6 +455,14 @@ final class Arena implements Listener {
         Block b=e.getBlock();
         plugin.event("tnt_prime",Map.of("cause",e.getCause().name(),"player",e.getPrimingEntity() instanceof Player p?p.getUniqueId().toString():"","block",key(b),"cancelled",e.isCancelled()),true);
     }
+    /** Lit TNT falls straight down (vanilla throws it aside); TNT lit by a blast gets a full fuse and keeps its igniter. */
+    @EventHandler(ignoreCancelled=true) public void primed(EntitySpawnEvent e) {
+        if(!(e.getEntity() instanceof TNTPrimed tnt))return;
+        tnt.setVelocity(new Vector(0,tnt.getVelocity().getY(),0));
+        // Only a blast lights TNT with less than the vanilla fuse (10 to 29 ticks).
+        int chain=value("chain_tnt_fuse_seconds")*20;
+        if(chain>0&&tnt.getFuseTicks()<VANILLA_FUSE)tnt.setFuseTicks(chain);
+    }
     @EventHandler(ignoreCancelled=true) public void pearl(com.destroystokyo.paper.event.player.PlayerLaunchProjectileEvent e) {
         if(!(e.getProjectile() instanceof EnderPearl))return;
         Player p=e.getPlayer();int max=value("max_pearls_per_life");
@@ -474,17 +487,55 @@ final class Arena implements Listener {
             if(b.getType()==Material.DARK_OAK_FENCE){mined.putIfAbsent(key(b),b.getBlockData().clone());return false;}
             return true;});
         e.setYield(0);
-        if(!(e.getEntity() instanceof TNTPrimed)||!state.equals("running"))return;
-        Location origin=e.getLocation();
-        for(Player p:Bukkit.getOnlinePlayers())if(playing(p)&&p.getLocation().distanceSquared(origin)<36) {
-            Vector delta=p.getLocation().toVector().subtract(origin.toVector());delta.setY(0);
-            if(delta.lengthSquared()<0.01)delta=p.getLocation().getDirection().setY(0);
-            if(delta.lengthSquared()<0.01)delta=new Vector(1,0,0);
-            double factor=1-Math.min(0.8,p.getLocation().distance(origin)/7);
-            Vector velocity=delta.normalize().multiply(pvp("tnt_horizontal")*factor).setY(pvp("tnt_vertical"));
-            p.setVelocity(velocity);p.setFallDistance(0);
-            plugin.event("tnt_launch",Map.of("player",p.getUniqueId().toString(),"velocity",List.of(velocity.getX(),velocity.getY(),velocity.getZ())),true);
+        if(e.getEntity() instanceof TNTPrimed tnt&&state.equals("running"))launch(tnt,e.getLocation());
+    }
+    /**
+     * TNTFuncraft jump: a player whose hitbox nears the TNT flies where he looks, plus the vanilla push; the others in
+     * range only get the push, added to their motion. Blocks still stand during this event and shield as in vanilla.
+     */
+    private void launch(TNTPrimed tnt,Location center) {
+        BoundingBox zone=tnt.getBoundingBox().expand(pvp("tnt_jump_reach",1.5));
+        double divisor=pvp("tnt_jump_divisor",15),vertical=pvp("tnt_vertical");
+        for(Player p:Bukkit.getOnlinePlayers()) {
+            if(!playing(p)||p.isDead()||p.getWorld()!=center.getWorld())continue;
+            double distance=p.getLocation().distance(center);
+            if(distance>TntPhysics.RANGE)continue;
+            double impact=TntPhysics.impact(distance,exposure(p,center));
+            Location eye=p.getEyeLocation();
+            TntPhysics.Velocity push=TntPhysics.push(eye.getX()-center.getX(),eye.getY()-center.getY(),eye.getZ()-center.getZ(),impact,attribute(p,Attribute.EXPLOSION_KNOCKBACK_RESISTANCE));
+            boolean jump=zone.overlaps(p.getBoundingBox());
+            Vector look=eye.getDirection();
+            TntPhysics.Velocity velocity=(jump?TntPhysics.jump(look.getX(),look.getZ(),TntPhysics.legacyDamage(impact,attribute(p,Attribute.ARMOR)),divisor,vertical):motion(p)).plus(push).clamped();
+            p.setVelocity(new Vector(velocity.x(),velocity.y(),velocity.z()));
+            motions.put(p.getUniqueId(),new Motion(velocity,Bukkit.getCurrentTick(),true));
+            if(jump){p.setFallDistance(0);plugin.event("tnt_launch",Map.of("player",p.getUniqueId().toString(),"velocity",List.of(velocity.x(),velocity.y(),velocity.z())),true);}
         }
+    }
+    /** Vanilla exposure of a player to an explosion: the share of his hitbox that sees its center. */
+    private static double exposure(Player p,Location center) {
+        BoundingBox box=p.getBoundingBox();World world=center.getWorld();
+        return TntPhysics.seenPercent(box.getMinX(),box.getMinY(),box.getMinZ(),box.getMaxX(),box.getMaxY(),box.getMaxZ(),(x,y,z)->{
+            Vector toward=new Vector(center.getX()-x,center.getY()-y,center.getZ()-z);double length=toward.length();
+            return length<1e-6||world.rayTraceBlocks(new Location(world,x,y,z),toward,length,FluidCollisionMode.NEVER,true)==null;
+        });
+    }
+    private static double attribute(Player p,Attribute attribute){var instance=p.getAttribute(attribute);return instance==null?0:instance.getValue();}
+    /** Each player's motion from his last move; moves sent before a blast's velocity reached him would erase it. */
+    @SuppressWarnings("deprecation") // The client's on-ground flag is the one its own physics used.
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void track(PlayerMoveEvent e) {
+        Player p=e.getPlayer();Motion last=motions.get(p.getUniqueId());int tick=Bukkit.getCurrentTick();
+        if(last!=null&&last.blast()&&tick-last.tick()<=echo(p))return;
+        Location from=e.getFrom(),to=e.getTo();
+        motions.put(p.getUniqueId(),new Motion(TntPhysics.momentum(to.getX()-from.getX(),to.getY()-from.getY(),to.getZ()-from.getZ(),p.isOnGround()),tick,false));
+    }
+    /** Ticks before a player's moves reflect a velocity sent to him: his round trip plus a margin. */
+    private static int echo(Player p){return 2+(p.getPing()+49)/50;}
+    /** The motion a push adds to: a recent blast's, gliding until the player's moves catch up, else his last move's. */
+    private TntPhysics.Velocity motion(Player p) {
+        Motion last=motions.get(p.getUniqueId());
+        int age=last==null?Integer.MAX_VALUE:Bukkit.getCurrentTick()-last.tick();
+        if(last==null||age>(last.blast()?40:3))return TntPhysics.momentum(0,0,0,true);  // Standing still.
+        return last.blast()?TntPhysics.glide(last.velocity(),age):last.velocity();
     }
 
     // ------------------------------------------------------------------ PvP
@@ -499,9 +550,26 @@ final class Arena implements Listener {
         if(e.getCause()==EntityDamageEvent.DamageCause.FIRE||e.getCause()==EntityDamageEvent.DamageCause.FIRE_TICK||e.getCause()==EntityDamageEvent.DamageCause.LAVA){e.setCancelled(true);p.setFireTicks(0);return;}
         if(e.getCause()==EntityDamageEvent.DamageCause.FALL){
             if(!plugin.items.enabled("fall_damage"))e.setCancelled(true);
-            else if(plugin.items.id(p.getInventory().getItemInMainHand()).equals("fall_shield")||plugin.items.id(p.getInventory().getItemInOffHand()).equals("fall_shield"))e.setDamage(e.getDamage()/2);
+            else {
+                // Divided before armor and Feather Falling, which then reduce it once.
+                double damage=e.getDamage()/plugin.items.number("fall_damage_divisor");
+                if(plugin.items.id(p.getInventory().getItemInMainHand()).equals("fall_shield")||plugin.items.id(p.getInventory().getItemInOffHand()).equals("fall_shield"))damage/=2;
+                e.setDamage(damage);
+            }
         }
         if(!plugin.items.enabled("tnt_damage")&&(e.getCause()==EntityDamageEvent.DamageCause.ENTITY_EXPLOSION||e.getCause()==EntityDamageEvent.DamageCause.BLOCK_EXPLOSION))e.setCancelled(true);
+        else if(e instanceof EntityDamageByEntityEvent blast&&blast.getDamager() instanceof TNTPrimed tnt&&!e.isCancelled())tntDamage(e,p,tnt);
+    }
+    /**
+     * TNT hurts its igniter and his enemies, not his teammates. For an enemy it counts as the igniter's hit: the blast
+     * itself, or a fall into the void within 10 seconds, is his kill. Set here, since a fatal blast kills right away.
+     */
+    private void tntDamage(EntityDamageEvent e,Player p,TNTPrimed tnt) {
+        UUID owner=tnt.getSource() instanceof Player source&&sides.containsKey(source.getUniqueId())?source.getUniqueId():null;
+        boolean other=owner!=null&&!owner.equals(p.getUniqueId());
+        if(other&&sides.get(owner).equals(sides.get(p.getUniqueId()))){e.setCancelled(true);return;}
+        e.setDamage(e.getDamage()/plugin.items.number("tnt_damage_divisor"));  // Before armor, like the fall.
+        if(other){lastAttacker.put(p.getUniqueId(),owner);lastHit.put(p.getUniqueId(),System.currentTimeMillis());}
     }
     @EventHandler(priority=EventPriority.MONITOR) public void damageLog(EntityDamageEvent e) {
         if(e.getEntity() instanceof Player p)plugin.event("damage",Map.of("player",p.getUniqueId().toString(),"cause",e.getCause().name(),"damage",e.getFinalDamage(),"cancelled",e.isCancelled()),true);
@@ -647,7 +715,7 @@ final class Arena implements Listener {
         for(BedState b:beds){b.active=true;placeBed(b);}
         maxHealth[0]=maxHealth[1]=20;
         eliminated.clear();eliminated.addAll(forfeited);
-        spawned.clear();destroyedBeds[0]=destroyedBeds[1]=0;pearls.clear();lastAttacker.clear();lastHit.clear();fellInVoid.clear();genTicks.clear();
+        spawned.clear();destroyedBeds[0]=destroyedBeds[1]=0;pearls.clear();lastAttacker.clear();lastHit.clear();fellInVoid.clear();genTicks.clear();motions.clear();
         elapsed=0;generatorTicks=0;countdown=5;state="countdown";
         for(UUID id:sides.keySet()){Player p=Bukkit.getPlayer(id);if(p==null||!member(id))continue;
             p.getInventory().clear();p.getInventory().setArmorContents(new ItemStack[4]);setMaxHealth(p,20);p.setHealth(20);
