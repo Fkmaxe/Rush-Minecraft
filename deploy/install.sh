@@ -54,6 +54,8 @@ find_java() {
   return 1
 }
 
+# Java 21+ fait tourner Velocity et compile les plugins. Les serveurs de jeu (Paper 1.9.4) tournent
+# sous Java 8 : le JRE Temurin 8 épinglé est téléchargé et vérifié par scripts/download.py.
 step "Dépendances (Java 21+, Python 3.10+, curl)"
 if command -v apt-get >/dev/null; then
   export DEBIAN_FRONTEND=noninteractive
@@ -113,7 +115,7 @@ if [ "$BUILD" = 1 ]; then
   as_rush env JAVA_HOME="$JAVA_HOME" PATH="$JAVA_HOME/bin:$PATH" bash scripts/build.sh -q
 fi
 
-step "Téléchargement des serveurs (SHA-256 vérifiés)"
+step "Téléchargement des serveurs et de Java 8 (SHA-256 vérifiés)"
 as_rush "$PYTHON" scripts/download.py
 
 step "EULA Minecraft"
@@ -132,6 +134,12 @@ import json, os, sys
 path, java = sys.argv[1], sys.argv[2]
 settings = json.load(open(path))
 settings['java'] = java
+# Paper 1.9.4 needs Java 8: the downloaded JRE (Linux x86_64) unless java_legacy names another one.
+legacy = settings.get('java_legacy') or 'artifacts/jre8/bin/java'
+if '/' in legacy and not os.path.isabs(legacy):
+    legacy = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(path))), legacy)
+if '/' in legacy and not os.access(legacy, os.X_OK):
+    sys.exit(f"Java 8 introuvable ({legacy}) : définir java_legacy dans {path}")
 if 'max_instances' not in settings:
     ram_gb = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2**30
     settings['max_instances'] = max(1, min(64, int((ram_gb - 2.5) / 1.3)))

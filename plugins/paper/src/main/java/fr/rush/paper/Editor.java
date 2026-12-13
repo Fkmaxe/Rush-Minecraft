@@ -3,15 +3,18 @@ package fr.rush.paper;
 import com.google.gson.*;
 import org.bukkit.*;
 import org.bukkit.block.Block;
-import org.bukkit.block.data.type.Bed;
+import org.bukkit.block.BlockState;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.block.*;
 import org.bukkit.event.entity.*;
-import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.player.*;
+import org.bukkit.event.world.ChunkUnloadEvent;
+import org.bukkit.event.world.WorldSaveEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.scoreboard.Scoreboard;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * Map editor instance (admins only): creative building plus placement of spawns, beds, shop NPCs,
@@ -20,15 +23,20 @@ import java.util.*;
  * The island template lives in a separate void world: one island of the map is copied there (blocks
  * and NPCs, its bed at 0,64,0), the admin arranges its NPCs, then "Appliquer" copies them on every
  * island of the map, turned by the orientation of each bed. Blocks built in the template are never saved.
+ *
+ * 1.9 cannot keep an entity out of the world files: markers are removed before every save (a dead
+ * entity is not written) and spawned again on the next tick, and their chunks stay loaded.
  */
 final class Editor implements Listener {
-    private static final List<String> SIDES=List.of("orange","rose");
+    private static final List<String> SIDES=Collections.unmodifiableList(Arrays.asList("orange","rose"));
     private static final String TEMPLATE_WORLD="ile_modele";
     private static final int TEMPLATE_Y=64;
     private final RushPlugin plugin;
     final GameMap map;
     private final Map<UUID,GameMap.Npc> npcMarkers=new HashMap<>();
+    private final Map<Entity,Location> anchors=new HashMap<>();
     private final List<Entity> markers=new ArrayList<>();
+    private final Set<String> kept=new HashSet<>();
     private final Map<UUID,Sidebar> sidebars=new HashMap<>();
     private GameMap.Npc selected;
     private boolean dirty, saving;
@@ -50,13 +58,16 @@ final class Editor implements Listener {
         border();
         refresh();
         Bukkit.getScheduler().runTaskTimer(plugin,this::hud,20,20);
+        Bukkit.getScheduler().runTaskTimer(plugin,this::anchor,5,5);
     }
+    void disable(){removeMarkers();}
     private void border(){plugin.world.getWorldBorder().setCenter(map.borderX,map.borderZ);plugin.world.getWorldBorder().setSize(map.borderSize);}
     private void changed(){dirty=true;refresh();}
 
     // ------------------------------------------------------------------ markers
+    private void removeMarkers(){for(Entity m:markers)m.remove();markers.clear();npcMarkers.clear();anchors.clear();}
     private void refresh() {
-        markers.forEach(Entity::remove);markers.clear();npcMarkers.clear();
+        removeMarkers();
         for(GameMap.Npc npc:map.npcs)npcMarker(plugin.world,npc);
         if(template!=null) {
             for(GameMap.Npc npc:templateNpcs)npcMarker(template,npc);
@@ -68,33 +79,49 @@ final class Editor implements Listener {
                 new ItemStack(team>=0?Material.DIAMOND_BLOCK:Material.HOPPER));
         }
         for(int side=0;side<2;side++)
-            if(map.spawns[side]!=null)label(map.spawn(plugin.world,side),"<"+Text.sideColor(side)+"><bold>⚑ Départ "+SIDES.get(side),new ItemStack(side==0?Material.ORANGE_WOOL:Material.PINK_WOOL));
+            if(map.spawns[side]!=null)label(map.spawn(plugin.world,side),"<"+Text.sideColor(side)+"><bold>⚑ Départ "+SIDES.get(side),new ItemStack(Material.WOOL,1,(short)(side==0?1:6)));
         for(GameMap.Bed bed:map.beds) {
             label(map.foot(plugin.world,bed).getLocation().add(0.5,0.6,0.5),"<"+Text.sideColor(bed.owner)+"><bold>♥ "+GameMap.bedLabel(bed),null);
             if(bed.main())label(GameMap.location(plugin.world,bed.spawn),"<"+Text.sideColor(bed.owner)+">↺ Réapparition "+SIDES.get(bed.owner),null);
         }
     }
-    /** Markers are not saved with the world (persistent=false), so an unloaded chunk would delete them:
-     *  the editor opens before the admin arrives, so keep every marker chunk loaded while editing. */
-    private void keep(Location at){at.getWorld().addPluginChunkTicket(at.getBlockX()>>4,at.getBlockZ()>>4,plugin);}
+    /** Dead markers are not written: drop them before any save, put them back right after. */
+    @EventHandler public void saving(WorldSaveEvent e) {
+        if(markers.isEmpty())return;
+        removeMarkers();
+        Bukkit.getScheduler().runTask(plugin,this::refresh);
+    }
+    /** An unloaded chunk is written with its entities: marker chunks stay loaded while editing. */
+    private static String chunkKey(World w,int cx,int cz){return w.getName()+"/"+cx+"/"+cz;}
+    private void keep(Location at) {
+        int cx=at.getBlockX()>>4,cz=at.getBlockZ()>>4;
+        at.getWorld().loadChunk(cx,cz);
+        kept.add(chunkKey(at.getWorld(),cx,cz));
+    }
+    @EventHandler public void unload(ChunkUnloadEvent e) {
+        if(kept.contains(chunkKey(e.getWorld(),e.getChunk().getX(),e.getChunk().getZ())))e.setCancelled(true);
+    }
+    /** Shop villagers have no AI but 1.9 still lets them be pushed or fall: they are kept in place. */
+    private void anchor() {
+        for(Map.Entry<Entity,Location> entry:anchors.entrySet()) {
+            Entity entity=entry.getKey();Location to=entry.getValue();
+            if(entity.isValid()&&entity.getLocation().distanceSquared(to)>0.0025){entity.teleport(to);entity.setVelocity(new org.bukkit.util.Vector());}
+        }
+    }
     private void npcMarker(World world,GameMap.Npc npc) {
-        keep(new Location(world,npc.x,npc.y,npc.z));
-        Villager v=world.spawn(new Location(world,npc.x,npc.y,npc.z,(float)npc.yaw,0),Villager.class,villager->{
-            villager.setAI(false);villager.setGravity(false);villager.setInvulnerable(true);villager.setSilent(true);villager.setPersistent(false);villager.setCollidable(false);
-            villager.setProfession(Arena.profession(npc.shop));
-            villager.customName(Text.mm("<yellow><bold>"+GameMap.shopLabel(npc.shop)+"</bold></yellow> <gray>• clic droit : sélectionner"));
-            villager.setCustomNameVisible(true);villager.setGlowing(npc==selected);
-        });
-        markers.add(v);npcMarkers.put(v.getUniqueId(),npc);
+        Location at=new Location(world,npc.x,npc.y,npc.z,(float)npc.yaw,0);
+        keep(at);
+        Villager v=Arena.npc(at,npc.shop,"<yellow><bold>"+GameMap.shopLabel(npc.shop)+"</bold></yellow> <gray>• clic droit : sélectionner");
+        v.setGlowing(npc==selected); // Not invulnerable: hitting a marker selects it.
+        markers.add(v);npcMarkers.put(v.getUniqueId(),npc);anchors.put(v,at);
     }
     private void label(Location at,String text,ItemStack helmet) {
         keep(at);
-        ArmorStand stand=at.getWorld().spawn(at,ArmorStand.class,a->{
-            a.setGravity(false);a.setInvulnerable(true);a.setPersistent(false);a.setBasePlate(false);a.setSmall(true);
-            a.customName(Text.mm(text));a.setCustomNameVisible(true);
-            if(helmet==null){a.setInvisible(true);a.setMarker(true);}else a.getEquipment().setHelmet(helmet);
-        });
-        markers.add(stand);
+        ArmorStand a=at.getWorld().spawn(at,ArmorStand.class);
+        a.setGravity(false);a.setBasePlate(false);a.setSmall(true);
+        a.setCustomName(Text.legacy(text));a.setCustomNameVisible(true);
+        if(helmet==null){a.setVisible(false);a.setMarker(true);}else a.setHelmet(helmet);
+        markers.add(a);
     }
 
     // ------------------------------------------------------------------ HUD
@@ -140,7 +167,7 @@ final class Editor implements Listener {
     // ------------------------------------------------------------------ players
     @EventHandler public void join(PlayerJoinEvent e) {
         Player p=e.getPlayer();
-        var board=Bukkit.getScoreboardManager().getNewScoreboard();p.setScoreboard(board);
+        Scoreboard board=Bukkit.getScoreboardManager().getNewScoreboard();p.setScoreboard(board);
         sidebars.put(p.getUniqueId(),new Sidebar(board,"<aqua><bold>ÉDITEUR</bold></aqua>"));
         p.setGameMode(GameMode.CREATIVE);p.setAllowFlight(true);p.setFlying(true);
         JsonObject editor=plugin.config.getAsJsonObject("editor");
@@ -150,15 +177,15 @@ final class Editor implements Listener {
             p.teleport(new Location(plugin.world,a.get(0).getAsDouble(),a.get(1).getAsDouble(),a.get(2).getAsDouble(),a.get(3).getAsFloat(),a.get(4).getAsFloat()));}
         else p.teleport(map.spawns[0]!=null?map.spawn(plugin.world,0):new Location(plugin.world,0.5,66,0.5));
         p.getInventory().setItem(8,Menus.icon(Material.NETHER_STAR,"<aqua><bold>Menu éditeur","<gray>Clic droit : ouvrir"));
-        p.playerListName(Text.mm("<red><bold>ADMIN</bold></red> <white>"+p.getName()+"</white> <dark_gray>• éditeur"));
-        p.sendPlayerListHeaderAndFooter(Text.mm("\n<aqua><bold>ÉDITEUR DE MAP</bold></aqua>\n<gold>"+map.name+"</gold>\n"),Text.mm("\n<gray>Rien n’est conservé sans</gray> <green>Enregistrer</green><gray>.</gray>\n"));
+        p.setPlayerListName(Text.legacy("<red><bold>ADMIN</bold></red> <white>"+p.getName()+"</white> <dark_gray>• éditeur"));
+        p.setPlayerListHeaderFooter(Text.mm("\n<aqua><bold>ÉDITEUR DE MAP</bold></aqua>\n<gold>"+map.name+"</gold>\n"),Text.mm("\n<gray>Rien n’est conservé sans</gray> <green>Enregistrer</green><gray>.</gray>\n"));
         Text.title(p,"<aqua><bold>Éditeur","<gold>"+map.name,10,40,10);
         Text.send(p,"<aqua><bold>Éditeur de</bold></aqua> <gold>"+map.name+"</gold><gray> — construis librement en créatif.</gray>");
-        p.sendMessage(Text.mm("  <gray>• Étoile du Nether ou</gray> <white>/map</white> <gray>: lits, PNJ, générateurs, limites.</gray>"));
-        p.sendMessage(Text.mm("  <gray>• Chaque lit est une île. Pose-le : des boutons le déclarent</gray> <white>île</white><gray>, ou</gray> <white>spawn orange/rose</white> <gray>depuis le point de réapparition.</gray>"));
-        p.sendMessage(Text.mm("  <gray>• PNJ :</gray> <white>Configurer l’île modèle</white> <gray>t’envoie sur une île à part ; une fois réglée, elle est appliquée à toutes les îles selon l’orientation de leur lit.</gray>"));
-        p.sendMessage(Text.mm("  <gray>• Un générateur est posé au-dessus de chaque ender chest : bronze, fer, or ; diamant et bonus lits sur les îles de spawn.</gray>"));
-        p.sendMessage(Text.mm("  "+button("Enregistrer","/map save","green","Enregistrer sans quitter")+" "+button("Quitter","/map quitter","red","Retour au lobby")));
+        Text.chat(p,"  <gray>• Étoile du Nether ou</gray> <white>/map</white> <gray>: lits, PNJ, générateurs, limites.</gray>");
+        Text.chat(p,"  <gray>• Chaque lit est une île. Pose-le : des boutons le déclarent</gray> <white>île</white><gray>, ou</gray> <white>spawn orange/rose</white> <gray>depuis le point de réapparition.</gray>");
+        Text.chat(p,"  <gray>• PNJ :</gray> <white>Configurer l’île modèle</white> <gray>t’envoie sur une île à part ; une fois réglée, elle est appliquée à toutes les îles selon l’orientation de leur lit.</gray>");
+        Text.chat(p,"  <gray>• Un générateur est posé au-dessus de chaque ender chest : bronze, fer, or ; diamant et bonus lits sur les îles de spawn.</gray>");
+        Text.chat(p,"  "+button("Enregistrer","/map save","green","Enregistrer sans quitter")+" "+button("Quitter","/map quitter","red","Retour au lobby"));
     }
     @EventHandler public void quit(PlayerQuitEvent e){sidebars.remove(e.getPlayer().getUniqueId());}
     private static String button(String label,String command,String color,String hover) {
@@ -166,18 +193,19 @@ final class Editor implements Listener {
     }
 
     @EventHandler public void use(PlayerInteractEvent e) {
-        if(e.getItem()!=null&&e.getItem().getType()==Material.NETHER_STAR&&e.getAction().isRightClick()){e.setCancelled(true);menu(e.getPlayer());}
+        boolean right=e.getAction()==org.bukkit.event.block.Action.RIGHT_CLICK_AIR||e.getAction()==org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK;
+        if(e.getItem()!=null&&e.getItem().getType()==Material.NETHER_STAR&&right){e.setCancelled(true);menu(e.getPlayer());}
     }
     @EventHandler public void selectNpc(PlayerInteractEntityEvent e) {
         GameMap.Npc npc=npcMarkers.get(e.getRightClicked().getUniqueId());
         if(npc==null){if(markers.contains(e.getRightClicked()))e.setCancelled(true);return;}
         e.setCancelled(true);select(e.getPlayer(),npc);
     }
-    @EventHandler public void protect(EntityDamageByEntityEvent e) {
+    @EventHandler public void protect(EntityDamageEvent e) {
         if(!markers.contains(e.getEntity()))return;
         e.setCancelled(true);
         GameMap.Npc npc=npcMarkers.get(e.getEntity().getUniqueId());
-        if(npc!=null&&e.getDamager() instanceof Player p)select(p,npc);
+        if(npc!=null&&e instanceof EntityDamageByEntityEvent&&((EntityDamageByEntityEvent)e).getDamager() instanceof Player)select((Player)((EntityDamageByEntityEvent)e).getDamager(),npc);
     }
     @EventHandler public void stand(PlayerArmorStandManipulateEvent e){if(markers.contains(e.getRightClicked()))e.setCancelled(true);}
     private void select(Player p,GameMap.Npc npc) {
@@ -187,12 +215,18 @@ final class Editor implements Listener {
             +" "+button("Boutique suivante","/map pnj boutique "+GameMap.NPC_SHOPS.get((GameMap.NPC_SHOPS.indexOf(npc.shop)+1)%GameMap.NPC_SHOPS.size()),"gold","Changer la catégorie vendue")
             +" "+button("▲ ½","/map pnj hauteur monter","aqua","Monter d’un demi-bloc")+" "+button("▼ ½","/map pnj hauteur descendre","aqua","Descendre d’un demi-bloc (à moitié dans un bloc)"));
     }
+    /** Foot of a bed block (1.9 data: facing in bits 0-1, head bit 8), or null. */
+    @SuppressWarnings("deprecation")
+    static Block bedFoot(Block b) {
+        if(b==null||b.getType()!=Material.BED_BLOCK)return null;
+        byte data=b.getData();
+        return (data&8)==0?b:b.getRelative(Layout.bedFacing(data).getOppositeFace());
+    }
     @EventHandler public void place(BlockPlaceEvent e) {
         if(!e.getBlock().getWorld().equals(plugin.world))return; // Template blocks are scratch work.
         dirty=true;
-        if(e.getBlockPlaced().getBlockData() instanceof Bed)Bukkit.getScheduler().runTask(plugin,()->{
-            Block b=e.getBlockPlaced();if(!(b.getBlockData() instanceof Bed bed))return;
-            Block foot=bed.getPart()==Bed.Part.FOOT?b:b.getRelative(bed.getFacing().getOppositeFace());
+        if(e.getBlockPlaced().getType()==Material.BED_BLOCK)Bukkit.getScheduler().runTask(plugin,()->{
+            Block foot=bedFoot(e.getBlockPlaced());if(foot==null)return;
             String at=foot.getX()+" "+foot.getY()+" "+foot.getZ();
             Text.send(e.getPlayer(),"<gray>Lit posé, déclare son île :</gray> "+button("Île","/map lit ile "+at,"white","Île normale : destructible par les deux équipes")
                 +" "+button("Spawn orange","/map lit orange "+at,"gold","Île de spawn orange. Ta position devient le départ et la réapparition.")
@@ -201,7 +235,7 @@ final class Editor implements Listener {
     }
     @EventHandler public void breakBlock(BlockBreakEvent e) {
         if(!e.getBlock().getWorld().equals(plugin.world)) {
-            if(e.getBlock().getBlockData() instanceof Bed){e.setCancelled(true);Text.actionBar(e.getPlayer(),"<yellow>Le lit de référence oriente la copie : il reste en place.");}
+            if(e.getBlock().getType()==Material.BED_BLOCK){e.setCancelled(true);Text.actionBar(e.getPlayer(),"<yellow>Le lit de référence oriente la copie : il reste en place.");}
             return;
         }
         dirty=true;
@@ -215,60 +249,60 @@ final class Editor implements Listener {
         for(int i=1;;i++){String id="ile_"+i;if(map.beds.stream().noneMatch(x->x.id.equals(id)))return id;}
     }
     private ItemStack heightIcon(boolean has) {
-        return Menus.icon(Material.SMOOTH_SANDSTONE_SLAB,has?"<aqua>Hauteur du PNJ sélectionné : <white>"+String.format(Locale.ROOT,"%.1f",selected.y):"<dark_gray>Aucun PNJ sélectionné",
+        return Menus.icon(Material.STEP,1,has?"<aqua>Hauteur du PNJ sélectionné : <white>"+String.format(Locale.ROOT,"%.1f",selected.y):"<dark_gray>Aucun PNJ sélectionné",
             "<yellow>Clic gauche : monter d’½ bloc","<yellow>Clic droit : descendre d’½ bloc","<gray>Pour un PNJ à moitié dans un bloc.");
     }
+    private static final Material[] SHOP_ICONS={Material.SANDSTONE,Material.IRON_SWORD,Material.IRON_CHESTPLATE,Material.GOLDEN_APPLE};
+    private static final int[] SHOP_DATA={2,0,0,0};
     private void templateMenu(Player p) {
         Menus.Gui g=new Menus.Gui(4,"<dark_gray>Éditeur •</dark_gray> <aqua><bold>Île modèle</bold></aqua>");
         g.set(4,Menus.icon(Material.BOOK,"<aqua><bold>Île modèle","<gray>Copiée depuis : <white>"+templateSource,"<gray>PNJ : <white>"+templateNpcs.size(),
             "<gray>Les PNJ placés ici seront copiés sur","<gray>toutes les îles de la map, tournés","<gray>selon l’orientation de chaque lit."),()->{});
-        Material[] shopIcons={Material.CUT_SANDSTONE,Material.IRON_SWORD,Material.IRON_CHESTPLATE,Material.GOLDEN_APPLE};
         for(int i=0;i<4;i++){String shop=GameMap.SHOPS.get(i);
-            g.set(10+i,Menus.icon(shopIcons[i],"<yellow>PNJ "+GameMap.shopLabel(shop)+" ici","<gray>Ta position et ton orientation."),()->run(p,"pnj",shop));}
+            g.set(10+i,Menus.icon(SHOP_ICONS[i],SHOP_DATA[i],"<yellow>PNJ "+GameMap.shopLabel(shop)+" ici","<gray>Ta position et ton orientation."),()->run(p,"pnj",shop));}
         g.set(14,Menus.icon(Material.EMERALD,"<yellow>PNJ Marchand (tout) ici","<gray>Ouvre les 4 catégories."),()->run(p,"pnj","tout"));
         boolean has=selected!=null;
-        g.set(15,Menus.icon(Material.LEAD,has?"<aqua>Déplacer le PNJ sélectionné ici":"<dark_gray>Aucun PNJ sélectionné","<gray>Clic droit sur un PNJ pour le sélectionner."),()->run(p,"pnj","deplacer"));
+        g.set(15,Menus.icon(Material.LEASH,has?"<aqua>Déplacer le PNJ sélectionné ici":"<dark_gray>Aucun PNJ sélectionné","<gray>Clic droit sur un PNJ pour le sélectionner."),()->run(p,"pnj","deplacer"));
         g.set(16,Menus.icon(Material.LAVA_BUCKET,has?"<red>Supprimer le PNJ sélectionné":"<dark_gray>Aucun PNJ sélectionné"),()->run(p,"pnj","supprimer"));
         g.set(22,heightIcon(has),click->run(p,"pnj","hauteur",click.isRightClick()?"descendre":"monter"));
         g.set(29,Menus.icon(Material.EMERALD_BLOCK,"<green><bold>Appliquer à toutes les îles","<gray>"+map.beds.size()+" île(s) : leurs PNJ sont remplacés.","<gray>Les générateurs sont recalculés (ender chests).","<gray>Retour sur la map ensuite."),()->{p.closeInventory();run(p,"ile","appliquer");});
-        g.set(33,Menus.icon(Material.OAK_DOOR,"<red>Revenir sans appliquer","<gray>Les changements de l’île modèle sont perdus."),()->{p.closeInventory();run(p,"ile","retour");});
+        g.set(33,Menus.icon(Material.WOOD_DOOR,"<red>Revenir sans appliquer","<gray>Les changements de l’île modèle sont perdus."),()->{p.closeInventory();run(p,"ile","retour");});
         g.frame().open(p);
     }
     void menu(Player p) {
         if(inTemplate(p)){templateMenu(p);return;}
         Menus.Gui g=new Menus.Gui(6,"<dark_gray>Éditeur •</dark_gray> <gold><bold>"+map.name+"</bold></gold>");
-        List<String> info=new ArrayList<>(List.of(dirty?"<yellow>● Non enregistrée":"<green>✔ Enregistrée","<gray>PNJ : <white>"+map.npcs.size()+"</white> <dark_gray>|</dark_gray> <gray>Générateurs : <white>"+map.generators.size()));
-        info.addAll(problems().stream().map(s->"<red>⚠ "+s).toList());
-        g.set(4,Menus.icon(Material.BOOK,"<gold><bold>"+map.name,info.toArray(String[]::new)),()->{});
+        List<String> info=new ArrayList<>(Arrays.asList(dirty?"<yellow>● Non enregistrée":"<green>✔ Enregistrée","<gray>PNJ : <white>"+map.npcs.size()+"</white> <dark_gray>|</dark_gray> <gray>Générateurs : <white>"+map.generators.size()));
+        for(String problem:problems())info.add("<red>⚠ "+problem);
+        g.set(4,Menus.icon(Material.BOOK,"<gold><bold>"+map.name,info.toArray(new String[0])),()->{});
         String hint="<gray>Regarde un lit (6 blocs maximum).";
-        g.set(10,Menus.icon(Material.WHITE_BED,"<white>Île = lit visé",hint,"<gray>Destructible par les deux équipes, sans réapparition."),()->run(p,"lit","ile"));
-        g.set(11,Menus.icon(Material.ORANGE_BED,"<gold>Spawn orange = lit visé",hint,"<gray>Ta position devient le départ et la réapparition orange.","<gray>Un seul spawn par équipe : l’ancien redevient une île."),()->run(p,"lit","orange"));
-        g.set(12,Menus.icon(Material.PINK_BED,"<light_purple>Spawn rose = lit visé",hint,"<gray>Ta position devient le départ et la réapparition rose.","<gray>Un seul spawn par équipe : l’ancien redevient une île."),()->run(p,"lit","rose"));
+        g.set(10,Menus.icon(Material.BED,"<white>Île = lit visé",hint,"<gray>Destructible par les deux équipes, sans réapparition."),()->run(p,"lit","ile"));
+        g.set(11,Menus.icon(Material.BED,"<gold>Spawn orange = lit visé",hint,"<gray>Ta position devient le départ et la réapparition orange.","<gray>Un seul spawn par équipe : l’ancien redevient une île."),()->run(p,"lit","orange"));
+        g.set(12,Menus.icon(Material.BED,"<light_purple>Spawn rose = lit visé",hint,"<gray>Ta position devient le départ et la réapparition rose.","<gray>Un seul spawn par équipe : l’ancien redevient une île."),()->run(p,"lit","rose"));
         g.set(14,Menus.icon(Material.ENDER_PEARL,"<gold>TP spawn orange"),()->run(p,"tp","orange"));
         g.set(15,Menus.icon(Material.ENDER_PEARL,"<light_purple>TP spawn rose"),()->run(p,"tp","rose"));
-        Material[] shopIcons={Material.CUT_SANDSTONE,Material.IRON_SWORD,Material.IRON_CHESTPLATE,Material.GOLDEN_APPLE};
         for(int i=0;i<4;i++){String shop=GameMap.SHOPS.get(i);
-            g.set(19+i,Menus.icon(shopIcons[i],"<yellow>PNJ "+GameMap.shopLabel(shop)+" ici","<gray>Ta position et ton orientation.","<gray>Ouvert aux deux équipes."),()->run(p,"pnj",shop));}
+            g.set(19+i,Menus.icon(SHOP_ICONS[i],SHOP_DATA[i],"<yellow>PNJ "+GameMap.shopLabel(shop)+" ici","<gray>Ta position et ton orientation.","<gray>Ouvert aux deux équipes."),()->run(p,"pnj",shop));}
         g.set(23,Menus.icon(Material.EMERALD,"<yellow>PNJ Marchand (tout) ici","<gray>Ouvre les 4 catégories.","<gray>Ouvert aux deux équipes."),()->run(p,"pnj","tout"));
         boolean has=selected!=null;
-        g.set(24,Menus.icon(Material.LEAD,has?"<aqua>Déplacer le PNJ sélectionné ici":"<dark_gray>Aucun PNJ sélectionné","<gray>Clic droit sur un PNJ pour le sélectionner."),()->run(p,"pnj","deplacer"));
+        g.set(24,Menus.icon(Material.LEASH,has?"<aqua>Déplacer le PNJ sélectionné ici":"<dark_gray>Aucun PNJ sélectionné","<gray>Clic droit sur un PNJ pour le sélectionner."),()->run(p,"pnj","deplacer"));
         g.set(25,Menus.icon(Material.LAVA_BUCKET,has?"<red>Supprimer le PNJ sélectionné":"<dark_gray>Aucun PNJ sélectionné"),()->run(p,"pnj","supprimer"));
         g.set(39,heightIcon(has),click->run(p,"pnj","hauteur",click.isRightClick()?"descendre":"monter"));
         GameMap.Bed here=map.islandOf(p.getLocation().getX(),p.getLocation().getZ());
-        g.set(28,Menus.icon(Material.STRUCTURE_BLOCK,"<green><bold>Configurer l’île modèle",
+        g.set(28,Menus.icon(Material.GRASS,"<green><bold>Configurer l’île modèle",
             "<gray>T’envoie sur une copie d’une île, hors de la map :","<white>"+(here!=null?GameMap.bedLabel(here):"le spawn orange (ou le premier lit)"),
             "<gray>Places-y les PNJ puis</gray> <green>Appliquer</green><gray> : ils sont","<gray>copiés sur toutes les îles selon leur lit."),()->{p.closeInventory();run(p,"ile");});
         g.set(29,Menus.icon(Material.ENDER_CHEST,"<yellow>Générateurs = ender chests","<gray>Remplace tous les générateurs par un générateur","<gray>au-dessus de chaque ender chest de la map.","<gray>Bronze, fer, or ; diamant et bonus lits sur les îles de spawn."),()->run(p,"gen","enderchests"));
         g.set(30,Menus.icon(Material.HOPPER,"<yellow>Générateur ici","<gray>À ta position (bronze, fer, or ;","<gray>diamant et bonus lits sur une île de spawn)."),()->run(p,"gen"));
         g.set(31,Menus.icon(Material.BARRIER,"<red>Supprimer le générateur proche","<gray>Dans un rayon de 3 blocs."),()->run(p,"gen","supprimer"));
-        g.set(33,Menus.icon(Material.IRON_BARS,"<gray>Bordure : <white>"+(int)map.borderSize,"<yellow>Clic gauche : +20","<yellow>Clic droit : −20","<yellow>Maj + clic : centrer ici"),
+        g.set(33,Menus.icon(Material.IRON_FENCE,"<gray>Bordure : <white>"+(int)map.borderSize,"<yellow>Clic gauche : +20","<yellow>Clic droit : −20","<yellow>Maj + clic : centrer ici"),
             click->{if(click.isShiftClick())run(p,"bordure","centre");else run(p,"bordure",String.valueOf((int)map.borderSize+(click.isRightClick()?-20:20)));});
-        g.set(34,Menus.icon(Material.SCAFFOLDING,"<gray>Construction : <white>"+map.minY+" → "+map.maxY,"<yellow>Clic gauche : max = ma hauteur","<yellow>Clic droit : min = ma hauteur"),
+        g.set(34,Menus.icon(Material.LADDER,"<gray>Construction : <white>"+map.minY+" → "+map.maxY,"<yellow>Clic gauche : max = ma hauteur","<yellow>Clic droit : min = ma hauteur"),
             click->{int y=p.getLocation().getBlockY();if(click.isRightClick())run(p,"hauteur",String.valueOf(y),String.valueOf(map.maxY));else run(p,"hauteur",String.valueOf(map.minY),String.valueOf(y));});
-        g.set(35,Menus.icon(Material.BLACK_CONCRETE,"<gray>Vide : <white>y < "+map.voidY,"<yellow>Clic : vide = ma hauteur"),()->run(p,"vide",String.valueOf(p.getLocation().getBlockY())));
+        g.set(35,Menus.icon(Material.STAINED_CLAY,15,"<gray>Vide : <white>y < "+map.voidY,"<yellow>Clic : vide = ma hauteur"),()->run(p,"vide",String.valueOf(p.getLocation().getBlockY())));
         g.set(48,Menus.icon(Material.EMERALD_BLOCK,"<green><bold>Enregistrer","<gray>Sauvegarde le monde et les réglages.","<gray>Tu restes dans l’éditeur."),()->{p.closeInventory();save(p,false);});
-        g.set(49,Menus.icon(Material.OAK_DOOR,"<gray>Fermer le menu"),()->p.closeInventory());
-        g.set(50,Menus.icon(Material.DARK_OAK_DOOR,"<red><bold>Quitter l’éditeur",dirty?"<yellow>Modifications non enregistrées !":"<gray>Retour au lobby."),()->{if(dirty)confirmQuit(p);else{p.closeInventory();close(p);}});
+        g.set(49,Menus.icon(Material.WOOD_DOOR,"<gray>Fermer le menu"),()->p.closeInventory());
+        g.set(50,Menus.icon(Material.DARK_OAK_DOOR_ITEM,"<red><bold>Quitter l’éditeur",dirty?"<yellow>Modifications non enregistrées !":"<gray>Retour au lobby."),()->{if(dirty)confirmQuit(p);else{p.closeInventory();close(p);}});
         g.frame().open(p);
     }
     private void confirmQuit(Player p) {
@@ -291,7 +325,7 @@ final class Editor implements Listener {
     private int side(String value){value=teamAlias(value);int s=SIDES.indexOf(value);if(s<0)throw new IllegalArgumentException("Équipe : orange ou rose");return s;}
     private String teamAlias(String value){return value.equals("rouge")?"orange":value.equals("bleu")?"rose":value;}
     /** NPCs of an island: those whose nearest bed (within the island radius) is this one. */
-    private List<GameMap.Npc> islandNpcs(GameMap.Bed bed){return map.npcs.stream().filter(n->map.islandOf(n.x,n.z)==bed).toList();}
+    private List<GameMap.Npc> islandNpcs(GameMap.Bed bed){return map.npcs.stream().filter(n->map.islandOf(n.x,n.z)==bed).collect(Collectors.toList());}
 
     // ------------------------------------------------------------------ island template
     private boolean inTemplate(Player p){return template!=null&&p.getWorld().equals(template);}
@@ -299,8 +333,8 @@ final class Editor implements Listener {
         if(template!=null)return template;
         template=new WorldCreator(TEMPLATE_WORLD).generator(plugin.getDefaultWorldGenerator(TEMPLATE_WORLD,null))
             .environment(World.Environment.NORMAL).generateStructures(false).createWorld();
-        template.setGameRule(GameRule.DO_DAYLIGHT_CYCLE,false);template.setGameRule(GameRule.DO_WEATHER_CYCLE,false);
-        template.setGameRule(GameRule.DO_MOB_SPAWNING,false);template.setTime(6000);
+        template.setGameRuleValue("doDaylightCycle","false");template.setGameRuleValue("doMobSpawning","false");
+        template.setTime(6000);template.setStorm(false);
         return template;
     }
 
@@ -308,6 +342,7 @@ final class Editor implements Listener {
      * Opens the template: the island the admin stands on (else the orange spawn, else the first bed)
      * is copied with its NPCs into the template world, its bed foot at (0, 64, 0) and unrotated.
      */
+    @SuppressWarnings("deprecation")
     private void enterTemplate(Player p) {
         if(inTemplate(p))throw new IllegalArgumentException("Tu es déjà sur l’île modèle");
         Location at=p.getLocation();
@@ -316,9 +351,11 @@ final class Editor implements Listener {
         if(source==null)throw new IllegalArgumentException("Pose et déclare d’abord au moins un lit sur la map");
         World w=templateWorld();
         int r=(int)GameMap.ISLAND_RADIUS,dy=TEMPLATE_Y-source.y;
-        int minY=Math.max(plugin.world.getMinHeight(),source.y-16),maxY=Math.min(plugin.world.getMaxHeight()-1,source.y+24);
-        for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++)for(int y=minY;y<=maxY;y++)
-            w.getBlockAt(x,y+dy,z).setBlockData(plugin.world.getBlockAt(source.x+x,y,source.z+z).getBlockData(),false);
+        int minY=Math.max(Math.max(0,-dy),source.y-16),maxY=Math.min(Math.min(plugin.world.getMaxHeight()-1,plugin.world.getMaxHeight()-1-dy),source.y+24);
+        for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++)for(int y=minY;y<=maxY;y++) {
+            Block from=plugin.world.getBlockAt(source.x+x,y,source.z+z),to=w.getBlockAt(x,y+dy,z);
+            if(from.getTypeId()!=to.getTypeId()||from.getData()!=to.getData())to.setTypeIdAndData(from.getTypeId(),from.getData(),false);
+        }
         templateFacing=source.facing;templateSource=source.id;
         templateNpcs.clear();
         for(GameMap.Npc npc:islandNpcs(source)) {
@@ -332,9 +369,9 @@ final class Editor implements Listener {
         p.setAllowFlight(true);p.setFlying(true);
         refresh();
         Text.send(p,"<aqua><bold>Île modèle</bold></aqua> <gray>(copie de</gray> <white>"+GameMap.bedLabel(source)+"</white><gray>, hors de la map). Place les PNJ comme sur chaque île :</gray>");
-        p.sendMessage(Text.mm("  <gray>ils seront copiés sur toutes les îles, tournés selon l’orientation de leur lit. Les blocs posés ici ne sont pas enregistrés.</gray>"));
-        p.sendMessage(Text.mm("  "+button("Appliquer à toutes les îles","/map ile appliquer","green","Remplace les PNJ de chaque île et recalcule les générateurs")
-            +" "+button("Revenir sans appliquer","/map ile retour","red","Les changements de l’île modèle sont perdus")));
+        Text.chat(p,"  <gray>ils seront copiés sur toutes les îles, tournés selon l’orientation de leur lit. Les blocs posés ici ne sont pas enregistrés.</gray>");
+        Text.chat(p,"  "+button("Appliquer à toutes les îles","/map ile appliquer","green","Remplace les PNJ de chaque île et recalcule les générateurs")
+            +" "+button("Revenir sans appliquer","/map ile retour","red","Les changements de l’île modèle sont perdus"));
     }
 
     /** Copies the template NPCs on every island of the map, then rebuilds generators and goes back. */
@@ -345,7 +382,7 @@ final class Editor implements Listener {
         Map<GameMap.Bed,List<GameMap.Npc>> previous=new LinkedHashMap<>();
         for(GameMap.Bed bed:map.beds)previous.put(bed,islandNpcs(bed));
         int removed=0,added=0;
-        for(var entry:previous.entrySet()) {
+        for(Map.Entry<GameMap.Bed,List<GameMap.Npc>> entry:previous.entrySet()) {
             GameMap.Bed target=entry.getKey();
             map.npcs.removeAll(entry.getValue());removed+=entry.getValue().size();
             int turns=RushRules.turns(target.facing)-RushRules.turns(templateFacing);
@@ -377,9 +414,9 @@ final class Editor implements Listener {
         if((long)(maxX-minX+1)*(maxZ-minZ+1)>4096)throw new IllegalArgumentException("Bordure trop grande pour chercher les ender chests (1000 blocs maximum)");
         List<GameMap.Gen> found=new ArrayList<>();
         for(int cx=minX;cx<=maxX;cx++)for(int cz=minZ;cz<=maxZ;cz++) {
-            if(!plugin.world.isChunkGenerated(cx,cz))continue;
-            for(var state:plugin.world.getChunkAt(cx,cz).getTileEntities()) {
-                if(!(state instanceof org.bukkit.block.EnderChest))continue;
+            if(!plugin.world.isChunkLoaded(cx,cz)&&!plugin.world.loadChunk(cx,cz,false))continue; // Never generated: nothing built there.
+            for(BlockState state:plugin.world.getChunkAt(cx,cz).getTileEntities()) {
+                if(state.getType()!=Material.ENDER_CHEST)continue;
                 GameMap.Gen gen=new GameMap.Gen();
                 gen.x=state.getX()+0.5;gen.y=state.getY()+1.2;gen.z=state.getZ()+0.5;
                 found.add(gen);
@@ -392,28 +429,29 @@ final class Editor implements Listener {
         Text.ok(p,"<green>"+found.size()+" générateur(s) placé(s) sur les ender chests</green> <gray>(dont "+spawns+" sur les îles de spawn ; "+before+" ancien(s) remplacé(s)).");
     }
 
+    @SuppressWarnings("deprecation")
     void command(Player p,String[] args) {
         try {
             if(args.length==0){menu(p);return;}
             Location at=p.getLocation();
-            if(inTemplate(p)&&!List.of("ile","pnj","info").contains(args[0]))
+            if(inTemplate(p)&&!Arrays.asList("ile","pnj","info").contains(args[0]))
                 throw new IllegalArgumentException("Sur l’île modèle : PNJ uniquement. Applique ou reviens sur la map : /map ile appliquer|retour");
             switch(args[0]) {
-                case "spawn" -> {int s=side(args[1]);map.spawns[s]=new double[]{at.getX(),at.getY(),at.getZ(),at.getYaw(),0};changed();Text.ok(p,"Spawn "+Text.side(s)+" <green>placé ici.");}
-                case "tp" -> {int s=side(args[1]);if(map.spawns[s]==null)throw new IllegalArgumentException("Spawn non défini");p.teleport(map.spawn(plugin.world,s));}
-                case "lit" -> {
+                case "spawn": {int s=side(args[1]);map.spawns[s]=new double[]{at.getX(),at.getY(),at.getZ(),at.getYaw(),0};changed();Text.ok(p,"Spawn "+Text.side(s)+" <green>placé ici.");break;}
+                case "tp": {int s=side(args[1]);if(map.spawns[s]==null)throw new IllegalArgumentException("Spawn non défini");p.teleport(map.spawn(plugin.world,s));break;}
+                case "lit": {
                     String role=teamAlias(args[1]);
                     if(role.equals("flanc")||role.equals("arriere"))role="ile"; // Older commands: every non-spawn island is the same.
-                    if(!List.of("orange","rose","ile").contains(role))throw new IllegalArgumentException("Rôle : ile, orange ou rose");
-                    Block b=args.length==5?plugin.world.getBlockAt(Integer.parseInt(args[2]),Integer.parseInt(args[3]),Integer.parseInt(args[4])):p.getTargetBlockExact(6);
-                    if(b==null||!(b.getBlockData() instanceof Bed bed))throw new IllegalArgumentException("Regarde un lit (6 blocs maximum)");
-                    Block foot=bed.getPart()==Bed.Part.FOOT?b:b.getRelative(bed.getFacing().getOppositeFace());
+                    if(!Arrays.asList("orange","rose","ile").contains(role))throw new IllegalArgumentException("Rôle : ile, orange ou rose");
+                    Block b=args.length==5?plugin.world.getBlockAt(Integer.parseInt(args[2]),Integer.parseInt(args[3]),Integer.parseInt(args[4])):p.getTargetBlock((Set<Material>)null,6);
+                    Block foot=bedFoot(b);
+                    if(foot==null)throw new IllegalArgumentException("Regarde un lit (6 blocs maximum)");
                     GameMap.Bed old=map.bedOf(foot);
                     if(old==null&&map.beds.size()>=16)throw new IllegalArgumentException("16 lits maximum");
                     if(old!=null)map.beds.remove(old);
                     GameMap.Bed node=new GameMap.Bed();
                     node.type=role.equals("ile")?"island":"main";node.owner=node.main()?side(role):-1;
-                    node.x=foot.getX();node.y=foot.getY();node.z=foot.getZ();node.facing=bed.getFacing().name().toLowerCase(Locale.ROOT);
+                    node.x=foot.getX();node.y=foot.getY();node.z=foot.getZ();node.facing=Layout.bedFacing(foot.getData()).name().toLowerCase(Locale.ROOT);
                     node.spawn=new double[]{at.getX(),at.getY(),at.getZ(),at.getYaw(),0};
                     String previousSpawn="";
                     if(node.main()) {
@@ -424,21 +462,23 @@ final class Editor implements Listener {
                     node.id=node.main()?"spawn_"+SIDES.get(node.owner):freeIslandId(); // Renumbered clockwise at the next load.
                     map.beds.add(node);changed();
                     Text.ok(p,"<green>Lit</green> "+GameMap.bedLabel(node)+" <green>défini"+(node.main()?", départ et réapparition ici":"")+".</green>"+previousSpawn);
+                    break;
                 }
-                case "ile" -> {
+                case "ile": {
                     String action=args.length>1?args[1]:"ouvrir";
                     switch(action) {
-                        case "ouvrir","modele" -> enterTemplate(p);
-                        case "appliquer" -> applyTemplate(p);
-                        case "retour" -> {
+                        case "ouvrir": case "modele": enterTemplate(p);break;
+                        case "appliquer": applyTemplate(p);break;
+                        case "retour":
                             if(!inTemplate(p))throw new IllegalArgumentException("Tu n’es pas sur l’île modèle");
                             selected=null;leaveTemplate(p);refresh();Text.ok(p,"<gray>Retour sur la map, île modèle non appliquée.");
-                        }
-                        default -> throw new IllegalArgumentException("/map ile [appliquer|retour]");
+                            break;
+                        default: throw new IllegalArgumentException("/map ile [appliquer|retour]");
                     }
+                    break;
                 }
-                case "pnj" -> npcCommand(p,args,at);
-                case "gen" -> {
+                case "pnj": npcCommand(p,args,at);break;
+                case "gen": {
                     String action=args.length>1?args[1]:"ici";
                     if(action.equals("supprimer")) {
                         GameMap.Gen near=map.generators.stream().min(Comparator.comparingDouble(g->at.distanceSquared(new Location(plugin.world,g.x,g.y,g.z)))).orElse(null);
@@ -450,33 +490,38 @@ final class Editor implements Listener {
                         GameMap.Gen gen=new GameMap.Gen();gen.x=at.getBlockX()+0.5;gen.y=at.getBlockY()+0.5;gen.z=at.getBlockZ()+0.5;
                         map.generators.add(gen);changed();Text.ok(p,"<green>Générateur ajouté"+(map.spawnTeam(gen)>=0?" sur une île de spawn (diamant + bonus lits)":"")+".");
                     } else throw new IllegalArgumentException("/map gen [ici|enderchests|supprimer]");
+                    break;
                 }
-                case "bordure" -> {
+                case "bordure": {
                     if(args[1].equals("centre")){map.borderX=at.getBlockX()+0.5;map.borderZ=at.getBlockZ()+0.5;}
                     else map.borderSize=Math.max(16,Math.min(4000,Integer.parseInt(args[1])));
                     border();changed();Text.ok(p,"<green>Bordure : "+(int)map.borderSize+" blocs.");
+                    break;
                 }
-                case "hauteur" -> {
+                case "hauteur": {
                     int min=Integer.parseInt(args[1]),max=Integer.parseInt(args[2]);
-                    if(min>=max||min<-64||max>320)throw new IllegalArgumentException("Hauteurs invalides (min < max, entre -64 et 320)");
+                    if(min>=max||min<0||max>255)throw new IllegalArgumentException("Hauteurs invalides (min < max, entre 0 et 255)");
                     map.minY=min;map.maxY=max;map.bridgeY=null;changed();Text.ok(p,"<green>Construction entre "+min+" et "+max+".");
+                    break;
                 }
-                case "pont" -> {
+                case "pont": {
                     int y=args.length>1?Integer.parseInt(args[1]):at.getBlockY()-1;
-                    if(y<-64||y>311||y+GameMap.BUILD_ABOVE_BRIDGE<=map.minY)throw new IllegalArgumentException("Hauteur de pont invalide");
+                    if(y<0||y+GameMap.BUILD_ABOVE_BRIDGE>255||y+GameMap.BUILD_ABOVE_BRIDGE<=map.minY)throw new IllegalArgumentException("Hauteur de pont invalide");
                     map.bridgeY=y;map.maxY=y+GameMap.BUILD_ABOVE_BRIDGE;changed();Text.ok(p,"<green>Pont à Y="+y+", limite à Y="+map.maxY+".");
+                    break;
                 }
-                case "vide" -> {map.voidY=Integer.parseInt(args[1]);changed();Text.ok(p,"<green>Mort dans le vide sous y = "+map.voidY+".");}
-                case "info" -> {Text.send(p,"<gold>"+map.name+"</gold> "+(dirty?"<yellow>(non enregistrée)":"<green>(enregistrée)"));
-                    for(String issue:problems())p.sendMessage(Text.mm("  <red>⚠ "+issue));}
-                case "save","sauver","enregistrer" -> save(p,args.length>1&&args[1].equals("quitter"));
-                case "quitter","quit" -> {
+                case "vide": {map.voidY=Integer.parseInt(args[1]);changed();Text.ok(p,"<green>Mort dans le vide sous y = "+map.voidY+".");break;}
+                case "info": {Text.send(p,"<gold>"+map.name+"</gold> "+(dirty?"<yellow>(non enregistrée)":"<green>(enregistrée)"));
+                    for(String issue:problems())Text.chat(p,"  <red>⚠ "+issue);break;}
+                case "save": case "sauver": case "enregistrer": save(p,args.length>1&&args[1].equals("quitter"));break;
+                case "quitter": case "quit": {
                     if(dirty&&!(args.length>1&&args[1].equals("force"))){
                         Text.send(p,"<yellow>Modifications non enregistrées.</yellow> "+button("Enregistrer et quitter","/map save quitter","green","Enregistrer puis retourner au lobby")+" "
                             +button("Quitter sans enregistrer","/map quitter force","red","Les modifications seront perdues"));
                     } else close(p);
+                    break;
                 }
-                default -> throw new IllegalArgumentException("/map [spawn|tp <orange|rose>] [lit <ile|orange|rose>] [ile [appliquer|retour]] [pnj <boutique|tout>|deplacer|supprimer] [gen [ici|enderchests|supprimer]] [pont [y]|bordure|hauteur|vide|info|save|quitter]");
+                default: throw new IllegalArgumentException("/map [spawn|tp <orange|rose>] [lit <ile|orange|rose>] [ile [appliquer|retour]] [pnj <boutique|tout>|deplacer|supprimer] [gen [ici|enderchests|supprimer]] [pont [y]|bordure|hauteur|vide|info|save|quitter]");
             }
         } catch(ArrayIndexOutOfBoundsException|NumberFormatException e) {
             Text.error(p,"Paramètres manquants ou invalides : /map pour le menu");
@@ -491,29 +536,31 @@ final class Editor implements Listener {
         Runnable done=inTemplate?this::refresh:this::changed; // Template edits reach the map only on "Appliquer".
         if(selected!=null&&!npcs.contains(selected))selected=null; // Selected in the other world.
         switch(args[1]) {
-            case "deplacer" -> {
+            case "deplacer":
                 if(selected==null)throw new IllegalArgumentException("Clic droit sur un PNJ pour le sélectionner");
                 selected.x=at.getX();selected.y=at.getY();selected.z=at.getZ();selected.yaw=at.getYaw();done.run();Text.ok(p,"<green>PNJ déplacé.");
-            }
-            case "supprimer" -> {
+                break;
+            case "supprimer":
                 if(selected==null)throw new IllegalArgumentException("Clic droit sur un PNJ pour le sélectionner");
                 npcs.remove(selected);selected=null;done.run();Text.ok(p,"<green>PNJ supprimé.");
-            }
-            case "boutique" -> {
+                break;
+            case "boutique":
                 if(selected==null)throw new IllegalArgumentException("Clic droit sur un PNJ pour le sélectionner");
                 if(!GameMap.NPC_SHOPS.contains(args[2]))throw new IllegalArgumentException("Boutique : blocs, armes, armures, equipement, tout");
                 selected.shop=args[2];done.run();Text.ok(p,"<green>Boutique : "+GameMap.shopLabel(args[2])+".");
-            }
-            case "hauteur" -> {
+                break;
+            case "hauteur": {
                 // Lets a shop stand half sunk in a block, which "Déplacer ici" (player position) cannot do.
                 if(selected==null)throw new IllegalArgumentException("Clic droit sur un PNJ pour le sélectionner");
-                double delta=switch(args.length>2?args[2]:""){case "monter"->0.5;case "descendre"->-0.5;default->Double.parseDouble(args[2]);};
+                String how=args.length>2?args[2]:"";
+                double delta=how.equals("monter")?0.5:how.equals("descendre")?-0.5:Double.parseDouble(how);
                 if(Math.abs(delta)>16)throw new IllegalArgumentException("Décalage de 16 blocs maximum");
                 selected.y+=delta;done.run();
                 Text.ok(p,"<green>PNJ à y = "+String.format(Locale.ROOT,"%.2f",selected.y)+"</green> <gray>(pieds à "+String.format(Locale.ROOT,"%.2f",selected.y-Math.floor(selected.y))+" dans le bloc "+(int)Math.floor(selected.y)+").</gray> "
                     +button("▲ ½","/map pnj hauteur monter","aqua","Monter d’un demi-bloc")+" "+button("▼ ½","/map pnj hauteur descendre","aqua","Descendre d’un demi-bloc"));
+                break;
             }
-            default -> {
+            default: {
                 if(!GameMap.NPC_SHOPS.contains(args[1]))throw new IllegalArgumentException("Boutique : blocs, armes, armures, equipement, tout");
                 GameMap.Npc npc=new GameMap.Npc();npc.x=at.getX();npc.y=at.getY();npc.z=at.getZ();npc.yaw=at.getYaw();npc.shop=args[1];npc.side=-1; // Shops serve both teams.
                 npcs.add(npc);selected=npc;done.run();
@@ -535,11 +582,11 @@ final class Editor implements Listener {
         Location at=p.getLocation();
         JsonObject body=new JsonObject();body.addProperty("instance",plugin.config.get("id").getAsString());body.add("map",map.toJson());
         body.addProperty("quit",quit);
-        JsonArray position=new JsonArray();for(double v:new double[]{at.getX(),at.getY(),at.getZ(),at.getYaw(),at.getPitch()})position.add(v);body.add("position",position);
+        JsonArray position=new JsonArray();for(double v:new double[]{at.getX(),at.getY(),at.getZ(),at.getYaw(),at.getPitch()})position.add(new JsonPrimitive(v));body.add("position",position);
         plugin.api.post("/map/save",body,r->{
             Text.ok(p,"<green><bold>Enregistrement…</bold></green> <gray>"+(quit?"retour au lobby.":"l’éditeur redémarre sur la map enregistrée (quelques secondes).")+"</gray>");
             Text.title(p,"<green><bold>Enregistrement","<gray>"+(quit?"Retour au lobby":"Réouverture de l’éditeur…"),5,60,10);
-            plugin.event("map_saving",Map.of("map",map.name,"quit",quit),false);
+            plugin.event("map_saving",RushPlugin.fields("map",map.name,"quit",quit),false);
         },error->{saving=false;Text.error(p,"Enregistrement refusé : "+error);});
     }
     private void close(Player p) {

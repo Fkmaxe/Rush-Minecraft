@@ -2,6 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .cache artifacts
+# Paper 1.9.4 (paperclip) and its Java 8 runtime, then the patched server jar the plugin compiles
+# against (Bukkit API and Minecraft internals v1_9_R2). Pinned and verified; cached afterwards.
+python3 scripts/download.py
+python3 scripts/patch_paper.py
 if command -v mvn >/dev/null; then
   MAVEN=mvn
 else

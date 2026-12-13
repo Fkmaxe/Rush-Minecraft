@@ -2,7 +2,7 @@
 
 Réseau Minecraft Java pour entraîner les joueurs d’un tournoi : lobby, parties Rush déployées à la demande, matchmaking Rush MDT 1v1/2v2/3v3/4v4/5v5, équipes, amis, parties privées et classements persistants.
 
-**Client de référence : Java 1.9.4, comme Funcraft V2.** Le moteur est Paper 1.21.11, avec traduction ViaVersion/ViaBackwards sur Velocity et transfert d’identité BungeeGuard. Le combat est personnalisé, sans cooldown d’attaque. Ce projet n’utilise ni le code ni les cartes originales de Funcraft : les valeurs PvP et l’arène sont une première base à calibrer en jeu.
+**Client de référence : Java 1.9.4, comme Funcraft V2.** Le moteur est Paper 1.9.4 (build 775, sous Java 8) : un client 1.9.4 joue sans traduction, avec le PvP et la physique d’origine. Velocity transfère l’identité par BungeeGuard, et ViaVersion y laisse entrer les clients plus récents. Le combat est personnalisé, sans cooldown d’attaque. Ce projet n’utilise ni le code ni les cartes originales de Funcraft : les valeurs PvP et l’arène sont une première base à calibrer en jeu.
 
 ## Installation sur une VM Linux
 
@@ -22,7 +22,7 @@ sudo ./install.sh                            # demande l’acceptation de l’EU
 
 Depuis un clone du dépôt, lancer directement `deploy/install.sh` en root (`sudo` n’est pas requis si l’on est déjà root) : le script installe alors un JDK et compile les plugins sur la VM. Après un `git pull`, le relancer pour mettre à jour.
 
-Le script installe Java 21 (dépôt Temurin si la distribution ne le fournit pas), Python et curl, crée l’utilisateur système `rush`, copie le réseau dans `/opt/rush`, télécharge les serveurs vérifiés par SHA-256, génère les clés, règle `max_instances` selon la RAM, ouvre 25565/TCP si ufw ou firewalld est actif, installe et démarre le service systemd, puis attend que le lobby réponde. Relancer `sudo ./install.sh` avec une nouvelle archive met à jour le code et redémarre le service sans toucher à `runtime/` (base, clés, réglages locaux). Options : `--dir`, `--user`, `--no-service`, `--no-start`.
+Le script installe Java 21 pour Velocity et la compilation (dépôt Temurin si la distribution ne le fournit pas), Python et curl ; les serveurs de jeu tournent sous un JRE Temurin 8 épinglé, téléchargé dans `artifacts/jre8` (Linux x86_64 ; ailleurs, `java_legacy` doit désigner un Java 8). Il crée l’utilisateur système `rush`, copie le réseau dans `/opt/rush`, télécharge les serveurs vérifiés par SHA-256, génère les clés, règle `max_instances` selon la RAM, ouvre 25565/TCP si ufw ou firewalld est actif, installe et démarre le service systemd, puis attend que le lobby réponde. Relancer `sudo ./install.sh` avec une nouvelle archive met à jour le code et redémarre le service sans toucher à `runtime/` (base, clés, réglages locaux). Options : `--dir`, `--user`, `--no-service`, `--no-start`.
 
 **Secours si l’authentification Microsoft/Mojang est en panne :** `rush auth offline && rush restart` accepte les comptes non vérifiés, et `rush auth online && rush restart` revient à la normale. En mode hors ligne, n’importe qui peut prendre n’importe quel pseudo. Pour limiter les dégâts, toutes les parties sont non classées (le classement n’est pas touché), l’administration en jeu est désactivée (utiliser la CLI), et le MOTD affiche « HORS LIGNE ». Les comptes hors ligne ont d’autres UUID : leurs amis et équipes ne sont pas ceux des comptes officiels. Revenir en ligne dès que possible.
 
@@ -30,7 +30,7 @@ Administration ensuite avec `rush status`, `rush role <pseudo> admin`, `rush dep
 
 ## Démarrage en développement
 
-Prérequis : macOS ou Linux, Java 21+ (testé avec Java 25), Python 3.11+, `curl`, `tar`. Maven est téléchargé localement si absent. Prévoir environ 8 Go de RAM et 4 vCPU pour le lobby, le proxy (512 Mo) et quatre parties à 1 Go de heap chacune (`max_instances`, `memory_mb`), plus le système et la mémoire native ; ajuster au serveur cible après mesure.
+Prérequis : Linux x86_64 (ailleurs, régler `java_legacy` sur un Java 8), Java 21+ pour Velocity et Maven, Python 3.11+, `curl`, `tar`. Maven est téléchargé localement si absent. `scripts/build.sh` télécharge d’abord Paper 1.9.4 et le JRE 8 épinglés, puis fabrique le jar serveur patché (`.cache/legacy/patched_1.9.4.jar`, lui aussi épinglé) contre lequel le plugin est compilé en Java 8. Prévoir environ 8 Go de RAM et 4 vCPU pour le lobby, le proxy (512 Mo) et quatre parties à 1 Go de heap chacune (`max_instances`, `memory_mb`), plus le système et la mémoire native ; ajuster au serveur cible après mesure.
 
 ```sh
 bash scripts/build.sh
@@ -56,7 +56,7 @@ python3 -m orchestrator.cli stop
 
 ```mermaid
 flowchart LR
-  C[Clients Java 1.9.4] --> V[Velocity :25565\nViaVersion + ViaBackwards]
+  C[Clients Java 1.9.4] --> V[Velocity :25565\nViaVersion pour les clients récents]
   V --> L[Lobby Paper]
   V --> G[Instances Rush Paper]
   V <--> A[Orchestrateur Python\nAPI privée]
@@ -153,6 +153,8 @@ Des repères flottants montrent spawns, lits et générateurs, et le scoreboard 
 
 Une map ne peut être activée que si elle a ses deux lits de spawn (un seul par équipe) et au moins un générateur. Les parties tirent au hasard une map active pour leur mode, sinon la map intégrée `classic`. Les maps sont dans `runtime/maps/<nom>/` (`map.json` + `world/`), à inclure dans les sauvegardes. Les données des joueurs (inventaire, position) ne sont jamais copiées dans une map. L’édition est désactivée en mode hors ligne.
 
+Les mondes sont au format Minecraft 1.9. Au démarrage, l’orchestrateur convertit une fois les mondes enregistrés par l’ancienne version Paper 1.21 et garde l’original dans `runtime/maps/<nom>/world.modern`. Il calcule aussi la hauteur et l’éclairage, comme Minecraft 1.9. Si un bloc n’a pas d’équivalent connu, la map est désactivée et le journal le nomme : il faut alors compléter la table de `orchestrator/convert_map.py`. Conversion à la main : `python3 -m orchestrator.convert_map <monde> <nouveau dossier>` ; `--stats <monde>` compte les blocs.
+
 Les salons privés placent les participants alternativement orange/rose selon l’ordre d’arrivée. Ils expirent après 30 minutes ou au départ de leur créateur. Une équipe ne peut pas être modifiée pendant une inscription ou une partie.
 
 ## Règles livrées (Rush MDT)
@@ -196,7 +198,7 @@ Sauvegarder SQLite avec son API de sauvegarde ou arrêter le réseau avant de co
 
 ## Performances
 
-Chaque partie est un processus Paper isolé (environ 5,5 s de démarrage mesuré sur macOS ARM64, contre 8,9 s avant optimisation). Les instances réutilisent par liens symboliques les bibliothèques et le cache de remapping du lobby, ne chargent ni Nether ni End, ne sauvegardent pas leur monde et laissent la compression réseau au proxy. Les JVM utilisent G1 avec les réglages d’Aikar et `-Xms` égal à `-Xmx`. La capacité dépend de `max_instances` × `memory_mb` : aucun test de charge n’a été réalisé.
+Chaque partie est un processus Paper isolé. Les instances réutilisent par lien symbolique le jar serveur que paperclip a patché au premier démarrage du lobby, ne chargent ni Nether ni End, ne sauvegardent pas leur monde et laissent la compression réseau au proxy. Les JVM utilisent G1 avec les réglages d’Aikar et `-Xms` égal à `-Xmx`. La capacité dépend de `max_instances` × `memory_mb` : aucun test de charge n’a été réalisé.
 
 ## Tests
 
@@ -207,10 +209,24 @@ bash scripts/build.sh
 python3 -m orchestrator.cli deploy-test --mode 1v1
 python3 -m orchestrator.cli deploy-test --mode 2v2
 python3 -m orchestrator.cli deploy-test --mode 4v4
+# Partie complète avec deux clients 1.9.4 minimaux écrits en Python (sans Node) :
+python3 scripts/smoke_legacy.py
+python3 scripts/smoke_legacy.py /chemin/vers/une/map/1.21   # vérifie aussi sa conversion
 # Partie complète avec deux clients automatisés 1.9.4 :
 npm install --prefix .cache/bots mineflayer@4.33.0 --no-audit --no-fund
 python3 scripts/smoke_network.py
 ```
+
+`smoke_legacy.py` monte le même type de réseau isolé sous `.cache/network-legacy-*`. Il parcourt :
+- le menu et la file ;
+- le déploiement et le transfert ;
+- un coup avec son recul, puis la propulsion TNT ;
+- un achat chez un marchand 1.9 ;
+- les commandes console 1.9 de `tests_gameplay.py` ;
+- la réapparition, un lit détruit à la TNT et la fin de partie ;
+- l’éditeur, avec un monde 1.9 enregistré, puis `deploy-test`.
+
+Il sort avec le code 1 si une étape échoue.
 
 `deploy-test` démarre un vrai processus, attend le plugin, interroge le protocole Minecraft et arrête l’instance. `smoke_network.py` utilise un réseau distinct sous `.cache/network-*`, une base séparée et un proxy offline **limité à localhost**. Il ne désactive pas l’authentification du réseau normal. Les bots vérifient les commandes sociales, l’interface, le matchmaking, le transfert, des attaques répétées, la boutique, la TNT, les lits, la réapparition, une élimination, le classement, le retour au lobby et une partie privée sans points. Les téléportations et ressources de préparation sont exécutées par la console de test. La simulation de déplacement de Mineflayer est désactivée car elle produit des coordonnées non finies avec ce client ancien : ces tests ne valident donc pas le ressenti des déplacements, la trajectoire réelle du knockback ni le TNT fly côté client.
 

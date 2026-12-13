@@ -25,18 +25,23 @@ final class RushRules {
 
     /** Quarter turns of a bed facing, in Minecraft yaw order: south 0, west 1, north 2, east 3. */
     static int turns(String facing) {
-        return switch (facing) { case "south" -> 0; case "west" -> 1; case "north" -> 2; case "east" -> 3;
-            default -> throw new IllegalArgumentException("Orientation inconnue : " + facing); };
+        switch (facing) {
+            case "south": return 0;
+            case "west": return 1;
+            case "north": return 2;
+            case "east": return 3;
+            default: throw new IllegalArgumentException("Orientation inconnue : " + facing);
+        }
     }
 
     /** Horizontal offset turned by quarter turns, in the same direction as a yaw increasing by 90°. */
     static double[] rotate(double dx, double dz, int quarterTurns) {
-        return switch (Math.floorMod(quarterTurns, 4)) {
-            case 1 -> new double[]{-dz, dx};
-            case 2 -> new double[]{-dx, -dz};
-            case 3 -> new double[]{dz, -dx};
-            default -> new double[]{dx, dz};
-        };
+        switch (Math.floorMod(quarterTurns, 4)) {
+            case 1: return new double[]{-dz, dx};
+            case 2: return new double[]{-dx, -dz};
+            case 3: return new double[]{dz, -dx};
+            default: return new double[]{dx, dz};
+        }
     }
 
     /** Yaw kept in [-180, 180) after adding quarter turns. */

@@ -1,7 +1,9 @@
 """Rush MDT assertions exercised through real 1.9.4 clients by smoke_network.py.
 
 The match runs on the built-in MDT map (maps/mdt): 2 spawn bases (one per team), 6 normal islands, a mid.
-Bots have no physics: positions are set with console teleports.
+Bots have no physics: positions are set with console teleports. The servers run Paper 1.9.4: console commands
+use the 1.9 syntax (effect, replaceitem, summon Item, scoreboard tags instead of nbt= selectors) and events carry
+1.9 Bukkit material names (CLAY_BRICK, IRON_SPADE...).
 """
 import json
 import math
@@ -39,7 +41,7 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
         return next((e for e in reversed(events()) if e['event'] == kind and all(e.get(k) == v for k, v in match.items())), None)
 
     def heal(name):
-        console(f'effect give {name} minecraft:instant_health 1 10'); time.sleep(.4)
+        console(f'effect {name} minecraft:instant_health 1 10'); time.sleep(.4)
 
     def light(x, y, z, expect=True, actor="RushBotA"):
         """A lights the TNT block at x y z; the server must record the priming (or its refusal)."""
@@ -71,7 +73,7 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
         return 0
 
     # ---------------------------------------------------------------- round 1
-    console('summon minecraft:item 1024.5 64.5 1021.5 {Item:{id:"minecraft:emerald",count:1}}')
+    console('summon Item 1024.5 64.5 1021.5 {Item:{id:"minecraft:emerald",Count:1b}}')
     emerald_at = time.monotonic()
     for name in ('RushBotA', 'RushBotB'):
         initial = exchange('state', name=name)
@@ -94,14 +96,14 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
 
     # 1.8 cadence and armor on A's platform, B unarmored.
     tp('RushBotA', own[0]); tp('RushBotB', own[0], 3, 2)
-    for slot in ('head', 'chest', 'legs', 'feet'): console(f'item replace entity RushBotB armor.{slot} with minecraft:air')
+    for slot in ('head', 'chest', 'legs', 'feet'): console(f'replaceitem entity RushBotB slot.armor.{slot} minecraft:air')
     heal('RushBotB'); exchange('equip', item='iron_pickaxe'); time.sleep(1)
     before = len([e for e in events() if e['event'] == 'pvp_hit'])
     exchange('attack', target='RushBotB'); exchange('attack', target='RushBotB'); time.sleep(.8)
     exchange('attack', target='RushBotB'); time.sleep(.5)
     hits = [e for e in events() if e['event'] == 'pvp_hit'][before:]
     assert len(hits) == 2 and all(h['damage'] == 4 for h in hits), hits
-    console('item replace entity RushBotB armor.chest with minecraft:iron_chestplate'); time.sleep(.5)
+    console('replaceitem entity RushBotB slot.armor.chest minecraft:iron_chestplate'); time.sleep(.5)
     exchange('attack', target='RushBotB'); time.sleep(.5)
     armored = [e for e in events() if e['event'] == 'pvp_hit'][-1]
     assert armored['armor'] == 6 and abs(armored['damage'] - 3.04) < .01, armored
@@ -154,7 +156,7 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     tp('RushBotA', own[0]); time.sleep(.4)
     for row in shown:
         console('clear RushBotA')
-        for slot in ('chest', 'legs', 'feet'): console(f'item replace entity RushBotA armor.{slot} with minecraft:air')
+        for slot in ('chest', 'legs', 'feet'): console(f'replaceitem entity RushBotA slot.armor.{slot} minecraft:air')
         for material, amount in row['cost'].items(): console(f'give RushBotA minecraft:{material.lower()} {amount}')
         time.sleep(.25)
         before = len(purchases()); buy(row)
@@ -187,8 +189,8 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     exchange('click',slot=2);exchange('close');time.sleep(.3)
     assert len(purchases())==before and count('diamond')==1 and count('diamond_sword')==0
     for slot in [f'inventory.{i}' for i in range(27)]+[f'hotbar.{i}' for i in range(9)]:
-        console(f'item replace entity RushBotA {slot} with minecraft:cobblestone 64')
-    console('item replace entity RushBotA hotbar.8 with minecraft:gold_ingot 2');time.sleep(.3)
+        console(f'replaceitem entity RushBotA slot.{slot} minecraft:cobblestone 64')
+    console('replaceitem entity RushBotA slot.hotbar.8 minecraft:gold_ingot 2');time.sleep(.3)
     before=len(purchases());open_offer('flint')
     if not exchange('state')['windowSlots'][0]:
         exchange('deposit',item='gold_ingot',count=1,slot=0)
@@ -201,7 +203,7 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     assert len(purchases())==before
     exchange('close');time.sleep(.3)
     assert count('gold_ingot')==2 and count('flint_and_steel')==0
-    console('clear RushBotA');console('item replace entity RushBotA armor.chest with minecraft:air')
+    console('clear RushBotA');console('replaceitem entity RushBotA slot.armor.chest minecraft:air')
     console('give RushBotA minecraft:iron_ingot 10');console('give RushBotA minecraft:gold_ingot 1');time.sleep(.3)
     buy(offer('chest_2'));buy(offer('chest_3'));buy(offer('chest_2'))
     assert exchange('state')['armor'][1] is None and count('leather_chestplate')==3 and count('iron_ingot')==6
@@ -222,7 +224,8 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     assert count('iron_sword') == 0 and count('iron_pickaxe') == 1, exchange('state')['items']
     print('PASS death drops purchased gear and restores only the starter kit', flush=True)
     # Collect the purchased chestplate dropped at the mid: it goes to the inventory, never equipped by itself.
-    console('tp @e[type=minecraft:item,nbt={Item:{id:"minecraft:leather_chestplate"}}] RushBotA'); time.sleep(1)
+    console('scoreboard players tag @e[type=Item] add chestplate {Item:{id:"minecraft:leather_chestplate"}}')
+    console('tp @e[type=Item,tag=chestplate] RushBotA'); time.sleep(1)
     assert exchange('state')['armor'][1] is None and count('leather_chestplate') == 1, exchange('state')
     print('PASS picked-up chestplate stays in the inventory', flush=True)
     tp('RushBotA', own[0]); console('give RushBotA minecraft:iron_ingot 1'); time.sleep(.4)
@@ -230,7 +233,7 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
 
     # Sprint knockback and iron sword damage on a bare target.
     tp('RushBotA', own[0]); tp('RushBotB', own[0], 3, 2)
-    for slot in ('head', 'chest', 'legs', 'feet'): console(f'item replace entity RushBotB armor.{slot} with minecraft:air')
+    for slot in ('head', 'chest', 'legs', 'feet'): console(f'replaceitem entity RushBotB slot.armor.{slot} minecraft:air')
     heal('RushBotB'); time.sleep(.3)
     exchange('equip', item='iron_sword'); exchange('ground', name='RushBotB'); exchange('sprint'); exchange('attack', target='RushBotB'); time.sleep(.6)
     hit = [e for e in events() if e['event'] == 'pvp_hit'][-1]
@@ -260,7 +263,8 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
 
     assert not re.search(r'[0-3]\.[0-9]{2}s', json.dumps(exchange('entities'))), 'TNT label survived explosion'
     # The upper boundary is inclusive: bridge Y=63 + 9 = 72, but 73 is refused.
-    console('give RushBotA minecraft:cut_sandstone 4'); console('setblock 1024 71 1024 minecraft:stone')
+    # 1.9 has no cut sandstone: the modern one is the smooth sandstone, data 2.
+    console('give RushBotA minecraft:sandstone 4 2'); console('setblock 1024 71 1024 minecraft:stone')
     console('tp RushBotA 1024.5 72 1022.5'); time.sleep(.5)
     exchange('equip', item='sandstone'); exchange('place', position=[1024,71,1024]); time.sleep(.4)
     assert exchange('block', position=[1024,72,1024])['name'] == 'sandstone'
@@ -275,13 +279,14 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     # ---------------------------------------------------------------- beds
     console('give RushBotA minecraft:flint_and_steel'); heal('RushBotA')
     lx,lz=spot(own[0],2)
-    console(f'summon minecraft:item {lx+.5} 64.5 {lz+.5} {{Item:{{id:"minecraft:iron_shovel",count:1}}}}')
+    console(f'summon Item {lx+.5} 64.5 {lz+.5} {{Item:{{id:"minecraft:iron_shovel",Count:1b}}}}')
     ignite(own[0])
     blast = wait_for(lambda: next((e for e in events() if e['event'] == 'tnt_explode' and own[0]['id'] in e['beds']), None), timeout=8, label='blast reaches own bed')
     time.sleep(.5)
     assert not any(e['event'] in ('bed_destroyed', 'bed_captured') for e in events()), 'own bed hit by ally TNT'
-    assert any(e['event']=='item_explosion_protected' and e['material']=='IRON_SHOVEL' for e in events()), 'TNT did not exercise loot protection'
-    console('tp @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] RushBotA')
+    assert any(e['event']=='item_explosion_protected' and e['material']=='IRON_SPADE' for e in events()), 'TNT did not exercise loot protection'
+    console('scoreboard players tag @e[type=Item] add shovel {Item:{id:"minecraft:iron_shovel"}}')
+    console('tp @e[type=Item,tag=shovel] RushBotA')
     wait_for(lambda:count('iron_shovel')==1,timeout=5,label='exploded loot remains collectible')
     print('PASS ally TNT spares own bed; dropped gear survives and remains collectible', flush=True)
     # Neutral beds are destroyed once and never become respawn points.
@@ -316,7 +321,7 @@ def check_gameplay(exchange, console, events, core, mid, wait_for):
     places = {(g['x'], g['y'], g['z']) for g in merged['generators']}
     diamonds = {(g['x'], g['y'], g['z']) for g in merged['generators']
                 if (bed := island_of(merged['beds'], g['x'], g['z'])) and bed['type'] == 'main'}
-    firsts = {'BRICK': 1, 'IRON_INGOT': 15, 'GOLD_INGOT': 60, 'DIAMOND': 180}
+    firsts = {'CLAY_BRICK': 1, 'IRON_INGOT': 15, 'GOLD_INGOT': 60, 'DIAMOND': 180}  # Events carry 1.9 Bukkit names.
     spawns = {}
     for e in events():
         if e['event'] == 'round_reset': break
@@ -384,7 +389,9 @@ def check_bed_rewards(exchange, console, events, core, mid, wait_for):
         assert rewards[-1]['team']==side and rewards[-1]['rewards']=={'TNT':8}, rewards[-1]
         for gen in bases:
             before = sum(i['count'] for i in exchange('state')['items'] if i['name']=='tnt')
-            console(f"tp @e[type=minecraft:item,x={gen['x']},y={gen['y']},z={gen['z']},distance=..3,nbt={{Item:{{id:\"minecraft:tnt\"}}}}] RushBotA")
+            # 1.9 selectors: integer coordinates, r= radius, no nbt= (a scoreboard tag filtered on the NBT instead).
+            console(f"scoreboard players tag @e[type=Item,x={math.floor(gen['x'])},y={math.floor(gen['y'])},z={math.floor(gen['z'])},r=3] add reward_{number} {{Item:{{id:\"minecraft:tnt\"}}}}")
+            console(f'tp @e[type=Item,tag=reward_{number}] RushBotA')
             collected = wait_for(lambda: sum(i['count'] for i in exchange('state')['items'] if i['name']=='tnt')-before, timeout=6, label='reward TNT picked up')
             assert collected==8, (number,gen,collected)
         total=sum(i['count'] for i in exchange('state')['items'] if i['name']=='tnt')
@@ -400,7 +407,7 @@ def check_death_drops(exchange, console, events, core, mid, wait_for):
     for material,amount in [('tnt',3),('golden_apple',2),('diamond',7),('leather_chestplate',1)]:
         console(f'give RushBotA minecraft:{material} {amount}')
     time.sleep(1)
-    console('kill @e[type=minecraft:item]')
+    console('kill @e[type=Item]')
     console('kill RushBotA')
     death=wait_for(lambda:next((e for e in events() if e['event']=='player_death' and e['player']==uid),None),timeout=5)
     assert len(death['drops'])==6,death

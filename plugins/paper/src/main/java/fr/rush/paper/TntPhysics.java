@@ -14,7 +14,12 @@ final class TntPhysics {
     /** Client physics per tick: gravity, vertical drag, then horizontal friction in the air or on common blocks. */
     static final double GRAVITY=0.08,DRAG=0.98,AIR_FRICTION=0.91,GROUND_FRICTION=0.6*0.91;
 
-    record Velocity(double x,double y,double z) {
+    static final class Velocity {
+        private final double x,y,z;
+        Velocity(double x,double y,double z){this.x=x;this.y=y;this.z=z;}
+        double x(){return x;}
+        double y(){return y;}
+        double z(){return z;}
         Velocity plus(Velocity o){return new Velocity(x+o.x,y+o.y,z+o.z);}
         /** As the client reads it: each axis within MAX_AXIS. */
         Velocity clamped(){return new Velocity(clamp(x),clamp(y),clamp(z));}
@@ -24,7 +29,7 @@ final class TntPhysics {
     /** Whether no block stands on the straight line from this point to the explosion center. */
     @FunctionalInterface interface Sight { boolean clear(double x,double y,double z); }
 
-    /** Vanilla exposure (ServerExplosion.getSeenPercent): the share of a grid of hitbox points that see the center. */
+    /** Vanilla exposure (Explosion.a(Vec3D, AxisAlignedBB)): the share of a grid of hitbox points that see the center. */
     static double seenPercent(double minX,double minY,double minZ,double maxX,double maxY,double maxZ,Sight sight) {
         double stepX=1/((maxX-minX)*2+1),stepY=1/((maxY-minY)*2+1),stepZ=1/((maxZ-minZ)*2+1);
         // Vanilla shifts the grid by an absolute offset rather than centering it: kept for identical results.

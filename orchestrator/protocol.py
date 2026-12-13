@@ -29,7 +29,7 @@ def read_varint(sock):
 def ping(host, port):
     with socket.create_connection((host,port),timeout=5) as sock:
         address = host.encode()
-        handshake = b'\x00'+varint(774)+varint(len(address))+address+struct.pack('>H',port)+b'\x01'
+        handshake = b'\x00'+varint(110)+varint(len(address))+address+struct.pack('>H',port)+b'\x01'  # Protocol 110: 1.9.4.
         sock.sendall(varint(len(handshake))+handshake+b'\x01\x00')
         read_varint(sock)
         if read_varint(sock) != 0:

@@ -2,6 +2,53 @@
 
 La référence actuelle est [rush-rules.md](rush-rules.md). Les comptes rendus plus anciens ci-dessous décrivent les profils testés à leur date, dont certaines règles ont depuis été remplacées.
 
+## Portage complet en Minecraft 1.9.4 (branche `portage-1.9.4`) — 14 décembre 2026
+
+Tous les serveurs Paper passent en 1.9.4 (build 775, protocole 110). Ils tournent sous un JRE Temurin 8 épinglé (`artifacts/jre8`). Velocity reste sous Java 21, avec ViaVersion pour les clients plus récents. Un client 1.9.4 joue désormais sans aucune traduction de protocole.
+
+Changements :
+- le plugin est compilé en Java 8 contre l’API et le serveur 1.9.4 (`v1_9_R2`, jar patché par paperclip via `scripts/patch_paper.py`). Les fichiers de configuration gardent les noms modernes, traduits par `Mat` ;
+- les maps sont au format 1.9 (`region` seul, lumière et hauteurs calculées). Au démarrage, l’orchestrateur convertit automatiquement les mondes 1.21 et garde l’original dans `world.modern`. L’éditeur enregistre des mondes 1.9 ;
+- dans l’orchestrateur : `server.properties` et `spigot.yml` au format 1.9, ping en protocole 110, Java 8 pour Paper (`java_legacy`).
+
+Corrections trouvées par la partie de bout en bout :
+- Paper 1.9.4 refuse l’option `--nogui` et s’arrête aussitôt. Elle est remplacée par `--nojline`, qui donne une console simple lue sur stdin ;
+- en 1.9, fermer la boutique jette devant le joueur, parfois dans le vide, le paiement resté dans les cases d’échange et l’objet tenu au curseur (`ContainerMerchant.b`, `Container.b`). Le plugin les remet dans l’inventaire, comme en 1.21, sauf à la mort.
+
+Vérifié :
+- compilation Maven hors ligne ; les classes sont en Java 8 ;
+- `python3 -m unittest discover -s tests` : **78 tests OK**, dont la conversion de map (`test_convert_map`) ;
+- `python3 scripts/smoke_legacy.py` : **PASS 13/13** avec la map du dépôt. Il fait jouer deux clients 1.9.4 minimaux, écrits en Python, sans Node ;
+- le même test avec la map MDT 1.21 de la VM : **PASS 14/14**. La map est convertie automatiquement au chargement (8 668 blocs, 96 entités de bloc, 48 chunks).
+
+Le parcours de `smoke_legacy.py` :
+- lobby, menu `/rush`, file 1v1, déploiement, transfert ;
+- coup de poing : 2,52 de dégâts avec 4 d’armure ; le recul de 0,3 / 0,28 arrive tel quel au client ;
+- TNT : amorçage, explosion, propulsion reçue par le client ;
+- boutique : le PNJ ouvre le hub, puis le marchand 1.9 « Le Bâtisseur ». Achat de 4 grès pour 1 bronze ; à la fermeture, le paiement restant et l’achat tenu au curseur reviennent dans l’inventaire ;
+- les commandes console de `tests_gameplay.py`, dans leur forme 1.9 ;
+- réapparition avec lit ;
+- lit ennemi : minage refusé, puis lit détruit par une TNT allumée au briquet ;
+- fin de partie, résultat classé, retour au lobby ;
+- éditeur, avec un monde 1.9 enregistré, puis `deploy-test`.
+
+Dans les consoles, aucune erreur hors de la fermeture du réseau de test : les clients sont coupés et l’API s’arrête avant le proxy.
+
+`scripts/tests_gameplay.py` a été adapté au serveur 1.9.4 :
+- commandes console en syntaxe 1.9 : `effect`, `replaceitem`, `summon Item`, et des étiquettes `scoreboard players tag` à la place des sélecteurs `nbt=` ;
+- noms d’événements 1.9 : `CLAY_BRICK`, `IRON_SPADE`.
+
+Chaque forme a été exécutée sur le serveur 1.9.4 par `smoke_legacy.py`. **Le scénario mineflayer, lui, n’a pas été lancé** : ni Node ni mineflayer ne sont installés.
+
+Indépendamment du portage, certaines de ses assertions étaient déjà dépassées sur main :
+- une pioche en fer Efficacité III, alors que le kit donne une pioche en pierre depuis `ec7e1a4` ;
+- une deuxième manche, alors que les parties sont en BO1 depuis `5c579aa`.
+
+**Non testé** :
+- en jeu avec un vrai client : le ressenti du PvP et l’éclairage de la map convertie ;
+- les clients 1.10 et plus récents, qui passent par ViaVersion ;
+- la VM. Elle n’a pas été touchée : au premier démarrage de cette branche, l’orchestrateur convertira ses maps et gardera les originaux dans `world.modern`.
+
 ## Objets fantômes des clients 1.9.4 — 13 décembre 2026
 
 Symptômes signalés en partie avec un client 1.9.4 :

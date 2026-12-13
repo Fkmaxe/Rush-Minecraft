@@ -1,8 +1,16 @@
 {
   "paper.jar": {
-    "version": "1.21.11-132",
-    "url": "https://fill-data.papermc.io/v1/objects/5ffef465eeeb5f2a3c23a24419d97c51afd7dbb4923ff42df9a3f58bba1ccfba/paper-1.21.11-132.jar",
-    "sha256": "5ffef465eeeb5f2a3c23a24419d97c51afd7dbb4923ff42df9a3f58bba1ccfba"
+    "version": "1.9.4-775",
+    "url": "https://fill-data.papermc.io/v1/objects/15a5821ddeacc596432c3fbf24262a2d264f556060ecd6f1838fb01ab5629a81/paper-1.9.4-775.jar",
+    "sha256": "15a5821ddeacc596432c3fbf24262a2d264f556060ecd6f1838fb01ab5629a81",
+    "patched_sha256": "fd8543061bd9de3155fd555993fa750eead4c0be43865af5ea6fd8739b41928f"
+  },
+  "jre8.tar.gz": {
+    "version": "Temurin 8u514-b01",
+    "url": "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jre_x64_linux_hotspot_8u514b01.tar.gz",
+    "sha256": "b3e38dc60261a548fe83d297bf6faf7880f1b84f7d48e5741f3c6f3c3021cd4d",
+    "platform": "linux-x86_64",
+    "extract": "jre8"
   },
   "velocity.jar": {
     "version": "3.4.0-563",
