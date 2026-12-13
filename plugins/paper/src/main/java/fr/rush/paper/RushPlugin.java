@@ -136,6 +136,14 @@ public final class RushPlugin extends JavaPlugin implements Listener {
         if(lobby() && e.getItem()!=null && e.getItem().getType()==Material.COMPASS) {e.setCancelled(true);menus.main(e.getPlayer());}
     }
     @EventHandler public void drop(PlayerDropItemEvent e) { if(lobby())e.setCancelled(true); }
+    /** Since 1.17 the server empties the hand on a drop without telling the client, which is expected to have done it:
+     *  1.9.4 clients (ViaBackwards) keep a ghost item until they reconnect. Resend the whole inventory. */
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void dropped(PlayerDropItemEvent e) { resync(e.getPlayer()); }
+    private final Set<UUID> resyncs=new HashSet<>();
+    /** Full inventory resend on the next tick, at most once per tick and player. */
+    void resync(Player p) {
+        if(resyncs.add(p.getUniqueId()))Bukkit.getScheduler().runTask(this,()->{resyncs.remove(p.getUniqueId());if(p.isOnline())p.updateInventory();});
+    }
 
     /** Chat: role and Elo in the lobby, team color in games. Player text is never parsed as markup. */
     @EventHandler(ignoreCancelled=true) public void chat(AsyncChatEvent e) {

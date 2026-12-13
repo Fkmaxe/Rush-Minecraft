@@ -2,6 +2,24 @@
 
 La référence actuelle est [rush-rules.md](rush-rules.md). Les comptes rendus plus anciens ci-dessous décrivent les profils testés à leur date, dont certaines règles ont depuis été remplacées.
 
+## Objets fantômes des clients 1.9.4 — 13 décembre 2026
+
+Symptômes signalés en partie avec un client 1.9.4 :
+- un objet lâché avec Q reste affiché en main alors qu’il est aussi par terre ;
+- en fin de partie, les objets en main ne sont justes qu’après une reconnexion.
+
+Cause : depuis 1.17, `ServerPlayer.drop` retire l’objet de la main puis note que le client le sait déjà (`setRemoteSlot`), sans rien lui envoyer. Le code de Paper 1.21.11 build 132 le confirme. Un client moderne retire l’objet de lui-même. Un client 1.9.4, passé par ViaBackwards 5.12.2, attend l’ordre du serveur et garde un objet fantôme.
+
+Chaque réapparition renvoie tout l’inventaire, ce qui efface les fantômes en cours de partie. En fin de partie, `afterGame` ne fait pas réapparaître le joueur : le serveur n’envoie que les cases qu’il croit modifiées, et les fantômes restent affichés.
+
+Correctif :
+- après chaque drop réussi (priorité MONITOR), l’inventaire complet est renvoyé au tick suivant, au plus une fois par tick et par joueur ;
+- le même renvoi suit l’installation des objets de fin de partie.
+
+Vérifié : compilation Maven et 75 tests Python OK ; le jar contient le renvoi après un drop et en fin de partie.
+
+**Non testé en jeu** : à confirmer avec un client 1.9.4, en lâchant un objet avec Q puis en finissant une partie sans se reconnecter.
+
 ## Commande /shop retirée — 13 décembre 2026
 
 Le hub « Boutique » ne s’ouvre plus que par clic droit sur un PNJ central, avec la même condition qu’avant : être près de sa base. La commande `/shop` disparaît : déclaration, traitement, ligne du README et mention dans le message de début de partie.

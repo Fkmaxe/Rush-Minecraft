@@ -747,6 +747,7 @@ final class Arena implements Listener {
         p.getInventory().setItem(4,RushItems.leaveItem());p.getInventory().setHeldItemSlot(4);
         if(plugin.moderation.isAdmin(p)){p.getInventory().setItem(2,RushItems.rematchItem());p.getInventory().setItem(6,RushItems.endGameItem());}
         p.setAllowFlight(true);p.setFlying(!p.isOnGround());
+        plugin.resync(p); // No respawn here to resend the inventory: clear any ghost item left on the client.
     }
     private void abort(String reason){state="finished";abortReason=reason;
         if(reason.startsWith("draw"))for(Player p:Bukkit.getOnlinePlayers())Text.title(p,"<yellow><bold>MATCH NUL","<gray>Aucun point attribué",5,60,10);
