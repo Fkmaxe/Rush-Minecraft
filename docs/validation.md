@@ -37,6 +37,26 @@ Vérifié :
 - 192.168.1.112:25594 répond au ping depuis le poste local ;
 - `/opt/rush` est intact : son service est resté actif, et les empreintes sont les mêmes avant et après pour `/usr/local/bin/rush`, `rush.service`, le jar Rush, `runtime/settings.json` et `install.sh`.
 
+## Objets de fin de partie du joueur tué par le dernier coup (version 1.21) — 14 décembre 2026
+
+Symptôme, toujours présent après le correctif des objets fantômes du 13 décembre : en fin de partie, un joueur n’a rien dans sa barre, pas même le lit « Retour au spawn », et doit se reconnecter pour l’avoir. C’est le joueur dont la mort termine la partie.
+
+Cause : `finish()` s’exécute pendant l’événement de cette mort, et `afterGame` s’appliquait aussi au joueur en train de mourir.
+- `afterGame` lui remettait toute sa vie. Or le serveur refuse la réapparition d’un joueur qui a de la vie. La demande du client, envoyée aussitôt à cause de `DO_IMMEDIATE_RESPAWN`, était donc ignorée.
+- L’événement terminé, le serveur vidait son inventaire (`setKeepInventory(false)`), lit compris. Le renvoi d’inventaire du 13 décembre envoyait donc un inventaire déjà vide.
+
+Le code de Paper 1.21.11 le confirme sur les deux points :
+- `ServerPlayer.die` vide l’inventaire après `PlayerDeathEvent` ;
+- `handleClientCommand` ignore la réapparition tant que la vie est au-dessus de 0.
+
+Correctif : `finish()` saute les joueurs morts. Leur réapparition leur donne l’état d’après-partie, par le gestionnaire `respawn`, qui le fait déjà quand la partie est finie.
+
+Vérifié :
+- compilation Maven et 75 tests Python OK ; dans le jar, `finish()` teste `isDead` avant `afterGame` ;
+- sur la branche `portage-1.9.4`, le même correctif passe la partie de bout en bout de `smoke_legacy.py` (commit `4bef1a1`). Sans lui, le joueur tué par le dernier coup ne réapparaissait pas, gardait 20 PV et n’avait rien dans sa barre.
+
+**Non testé en jeu sur main** : `smoke_network.py` demande Node et mineflayer, absents ici. Pour le confirmer, finir une partie en tuant le dernier adversaire : il doit réapparaître au milieu de la carte avec le lit en main.
+
 ## Portage complet en Minecraft 1.9.4 (branche `portage-1.9.4`) — 14 décembre 2026
 
 Tous les serveurs Paper passent en 1.9.4 (build 775, protocole 110). Ils tournent sous un JRE Temurin 8 épinglé (`artifacts/jre8`). Velocity reste sous Java 21, avec ViaVersion pour les clients plus récents. Un client 1.9.4 joue désormais sans aucune traduction de protocole.
