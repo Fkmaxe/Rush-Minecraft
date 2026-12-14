@@ -2,6 +2,24 @@
 
 La référence actuelle est [rush-rules.md](rush-rules.md). Les comptes rendus plus anciens ci-dessous décrivent les profils testés à leur date, dont certaines règles ont depuis été remplacées.
 
+## La 1.9.4 devient le réseau principal de la VM — 14 décembre 2026, 23 h 36
+
+Elle a repris la place de l’ancien réseau :
+- dossier `/opt/rush`, service et commande `rush`, utilisateur `rush` ;
+- ports d’origine : 25565 pour les joueurs, 25566 pour le lobby, 8787 pour l’API, parties à partir de 25600 ;
+- au plus 7 parties, comme avant, et mode en ligne ;
+- base copiée de la 1.21 (même schéma, code de la base identique sur les deux branches) : 6 joueurs, 23 parties, 10 lignes de statistiques, 6 sanctions dont un avertissement en cours, 1 ami. Les fiches de parties de `runtime/history` ont aussi été copiées.
+
+L’ancien réseau 1.21 est gardé tel quel dans `/opt/rush-1.21-sauvegarde`, éteint et sans service ni commande. `RESTAURER.txt` y décrit le retour en arrière ; l’unité systemd et la commande d’origine sont dans `restauration/`. Dans `/home/debian`, `rush-server.tar.gz` est désormais le paquet 1.9.4, que `maj-rush.sh` installe ; l’archive 1.21 s’appelle `rush-server-1.21.tar.gz`. Le service, la commande et l’utilisateur `rush194` de l’installation côte à côte ont été retirés.
+
+Vérifié :
+- avant l’arrêt, aucune partie en cours et aucun joueur connecté. Coupure d’environ 15 s ;
+- le proxy écoute sur 0.0.0.0:25565 en mode en ligne, et le lobby (MC 1.9.4) sur 25566. Rien n’écoute plus sur 25594, 25595 ni 8794 ;
+- le jar du lobby est le jar empaqueté, et la console du lobby n’a aucune erreur ;
+- `rush deploy-test --mode 1v1` : **PASS** (Paper 1.9.4, protocole 110) ;
+- depuis le poste local, 192.168.1.112:25565 répond au ping et 25594 refuse la connexion ;
+- la sauvegarde a la même empreinte que l’ancien `/opt/rush` arrêté : 1 630 fichiers, 413 Mo. La map `mdt` de la 1.21 n’avait pas changé depuis sa copie du déploiement.
+
 ## Réseau 1.9.4 sur la VM, à côté de `/opt/rush` — 14 décembre 2026
 
 `install.sh` prend une option `--name` : le service systemd et la commande d’administration prennent ce nom, et le pare-feu ouvre le `proxy_port` configuré. Sans elle, l’installeur réécrivait toujours le service `rush` et la commande `rush` : une deuxième installation aurait détourné celle en place. `package.sh` transmet ses options à Maven, pour empaqueter hors ligne (`-o`).
