@@ -2,6 +2,26 @@
 
 La référence actuelle est [rush-rules.md](rush-rules.md). Les comptes rendus plus anciens ci-dessous décrivent les profils testés à leur date, dont certaines règles ont depuis été remplacées.
 
+## Objets de fin de partie du joueur tué par le dernier coup — 14 décembre 2026
+
+Symptôme, toujours présent après le correctif des objets fantômes du 13 décembre : en fin de partie, un joueur n’a rien dans sa barre, pas même le lit « Retour au spawn », et doit se reconnecter pour l’avoir. C’est le joueur dont la mort termine la partie.
+
+Cause : `finish()` s’exécute pendant l’événement de cette mort, et `afterGame` s’appliquait aussi au joueur en train de mourir.
+- `afterGame` lui remettait toute sa vie. Or le serveur refuse la réapparition d’un joueur qui a de la vie. La demande du client, envoyée aussitôt à cause de `DO_IMMEDIATE_RESPAWN`, était donc ignorée.
+- L’événement terminé, le serveur vidait son inventaire (`setKeepInventory(false)`), lit compris. Le renvoi d’inventaire du 13 décembre envoyait donc un inventaire déjà vide.
+
+Le code de Paper 1.21.11 le confirme sur les deux points :
+- `ServerPlayer.die` vide l’inventaire après `PlayerDeathEvent` ;
+- `handleClientCommand` ignore la réapparition tant que la vie est au-dessus de 0.
+
+Correctif : `finish()` saute les joueurs morts. Leur réapparition leur donne l’état d’après-partie, par le gestionnaire `respawn`, qui le fait déjà quand la partie est finie.
+
+Vérifié :
+- compilation Maven et 75 tests Python OK ; dans le jar, `finish()` teste `isDead` avant `afterGame` ;
+- sur la branche `portage-1.9.4`, le même correctif passe la partie de bout en bout de `smoke_legacy.py` (commit `4bef1a1`). Sans lui, le joueur tué par le dernier coup ne réapparaissait pas, gardait 20 PV et n’avait rien dans sa barre.
+
+**Non testé en jeu sur main** : `smoke_network.py` demande Node et mineflayer, absents ici. Pour le confirmer, finir une partie en tuant le dernier adversaire : il doit réapparaître au milieu de la carte avec le lit en main.
+
 ## Objets fantômes des clients 1.9.4 — 13 décembre 2026
 
 Symptômes signalés en partie avec un client 1.9.4 :

@@ -730,7 +730,10 @@ final class Arena implements Listener {
         broadcast("<gold><bold>Victoire de l’équipe</bold></gold> "+Text.side(winner)+" <gold><bold>!</bold></gold> <gray>"+(rounds()?"("+roundWins[winner]+" - "+roundWins[1-winner]+") ":"")
             +"Retour au spawn dans "+Text.clock(postGame)+", ou avec le lit de ta barre.</gray>");
         for(UUID id:new ArrayList<>(respawning)){Player p=Bukkit.getPlayer(id);if(p!=null)reveal(p);}
-        for(Player p:Bukkit.getOnlinePlayers())if(sides.containsKey(p.getUniqueId()))afterGame(p);
+        // A player killed by the last blow is still inside its death event. Healing it here made the server refuse its
+        // respawn (only a player without health respawns), and the server empties its inventory after the event: no
+        // item until a reconnection. Its respawn, requested at once by the client, sets the after-game state.
+        for(Player p:Bukkit.getOnlinePlayers())if(sides.containsKey(p.getUniqueId())&&!p.isDead())afterGame(p);
         for(Player p:Bukkit.getOnlinePlayers()) {
             Integer side=sides.get(p.getUniqueId());if(side==null)continue;
             if(side==winner){Text.title(p,"<gold><bold>VICTOIRE !","<gray>Bien joué",5,70,15);Text.sound(p,Sound.UI_TOAST_CHALLENGE_COMPLETE,1f);}
