@@ -218,6 +218,9 @@ final class RushItems implements Listener {
             recipes.add(recipe);
         }
         merchant.setRecipes(recipes);
+        // CraftBukkit 1.9.4 builds the server recipe without the experience flag (rewardExp stays true), so each trade
+        // dropped experience orbs at the merchant, which stands at the player. The 1.21 shop gave none.
+        for(int i=0;i<merchant.getRecipeCount();i++)merchant.getRecipe(i).setExperienceReward(false);
         p.closeInventory();  // Before the new session: closing the previous window ends its session.
         trades.put(p.getUniqueId(),new TradeSession(merchant,catalogue));
         if(p.openMerchant(merchant,true)==null)trades.remove(p.getUniqueId());

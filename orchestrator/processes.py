@@ -83,8 +83,10 @@ class Processes:
         guard.write_text(f'allowed-tokens:\n  - "{self.secret}"\n')
         guard.chmod(0o600)
         (folder / 'bukkit.yml').write_text('settings:\n  allow-end: false\nworlds:\n  world:\n    generator: Rush\n')
-        # BungeeCord forwarding (Velocity's "bungeeguard" mode); BungeeGuard checks the token.
-        (folder / 'spigot.yml').write_text('settings:\n  bungeecord: true\n  restart-on-crash: false\n')
+        # BungeeCord forwarding (Velocity's "bungeeguard" mode); BungeeGuard checks the token. Merge radii of the 1.21
+        # servers: with 1.9.4's 2.5 blocks, the items of two generators 2 blocks apart ended up in one pile.
+        (folder / 'spigot.yml').write_text('settings:\n  bungeecord: true\n  restart-on-crash: false\n'
+                                           'world-settings:\n  default:\n    merge-radius:\n      item: 0.5\n      exp: -1.0\n')
         (folder / 'eula.txt').write_text('eula=true\n')
         # Minecraft 1.9.4 keys: numeric difficulty (2 = normal), no simulation distance. The world
         # generator is the Rush plugin's (bukkit.yml), so the flat preset is never used.

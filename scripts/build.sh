@@ -16,5 +16,8 @@ else
   fi
 fi
 "$MAVEN" -B -Dmaven.repo.local="$PWD/.cache/m2" package "$@"
-cp plugins/paper/target/rush-paper-1.0.0.jar artifacts/rush-paper.jar
-cp plugins/proxy/target/rush-proxy-1.0.0.jar artifacts/rush-proxy.jar
+# A running network copies these jars into each new game: replace them in one step.
+for jar in paper proxy; do
+  cp "plugins/$jar/target/rush-$jar-1.0.0.jar" "artifacts/.rush-$jar.jar.tmp"
+  mv -f "artifacts/.rush-$jar.jar.tmp" "artifacts/rush-$jar.jar"
+done

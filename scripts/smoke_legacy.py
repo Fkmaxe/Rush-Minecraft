@@ -5,9 +5,10 @@
 
 Isolated like scripts/smoke_network.py: loopback-only offline proxy, its own ports, database, API token and
 forwarding secret, in .cache/network-legacy-*. Nothing else is touched. Covers the lobby menu and queue,
-deployment and transfer, custom PvP knockback, TNT launch, the shop hub and a 1.9 merchant purchase, the
-1.9 console commands used by tests_gameplay.py, respawn, a bed destroyed by TNT, the end of the game, the
-map editor (1.9 world saved) and deploy-test. With a 1.21 map, its automatic conversion is checked too.
+deployment and transfer, custom PvP knockback, TNT launch, the shop hub and a 1.9 merchant purchase (no
+experience, as in 1.21), the 1.9 console commands used by tests_gameplay.py, the item merge radius of the
+1.21 servers, respawn, a bed destroyed by TNT, the end of the game, the map editor (1.9 world saved) and
+deploy-test. With a 1.21 map, its automatic conversion is checked too.
 Exits with 1 if a step fails. "Connection reset by peer" and "Control plane unavailable" lines at the very
 end come from the test clients and the API stopping first.
 """
@@ -102,6 +103,7 @@ class Bot:
         self.chat, self.velocities, self.explosions, self.windows, self.channels, self.titles = [], [], [], [], [], []
         self.players, self.mobs, self.joins, self.respawns, self.header, self.refused = {}, {}, 0, 0, None, 0
         self.healths = []
+        self.orbs, self.experience = 0, None
         self.send(0x00, varint(110) + string('127.0.0.1') + struct.pack('>H', port) + varint(2), raw=True)
         self.send(0x00, string(name), raw=True)
         threading.Thread(target=self.reader, daemon=True).start()
@@ -215,6 +217,11 @@ class Bot:
                 for uid, value in list(self.players.items()):
                     if value == eid:
                         del self.players[uid]
+        elif pid == 0x01:  # Spawn experience orb.
+            self.orbs += 1
+        elif pid == 0x3D:  # Set experience: bar, level, total.
+            level, pos = read_varint(d, 4)
+            self.experience = read_varint(d, pos)[0]
         elif pid == 0x11:  # Confirm transaction: a refused click locks the window until the client acknowledges it.
             wid, action, accepted = d[0], struct.unpack('>h', d[1:3])[0], d[3]
             self.refused += not accepted
@@ -290,16 +297,35 @@ def load_blocks(world):
     return blocks
 
 
+def standable(blocks, p):
+    """Air at the feet and the head, a block below."""
+    return p not in blocks and (p[0], p[1] + 1, p[2]) not in blocks and (p[0], p[1] - 1, p[2]) in blocks
+
+
 def free_spot(blocks, x, y, z, radius=4, min_distance=0):
-    """Nearest place to stand near (x, y, z), at least min_distance away: air at the feet and the head, a block below."""
+    """Nearest place to stand near (x, y, z), at least min_distance away."""
     x, y, z = int(math.floor(x)), int(math.floor(y)), int(math.floor(z))
     around = sorted(((dx, dy, dz) for dx in range(-radius, radius + 1) for dz in range(-radius, radius + 1) for dy in range(-1, 4)
                      if (dx, dz) != (0, 0) and dx * dx + dz * dz >= min_distance ** 2), key=lambda d: (d[0] ** 2 + d[2] ** 2 + 2 * d[1] ** 2))
     for dx, dy, dz in around:
         p = (x + dx, y + dy, z + dz)
-        if p not in blocks and (p[0], p[1] + 1, p[2]) not in blocks and (p[0], p[1] - 1, p[2]) in blocks:
+        if standable(blocks, p):
             return p[0] + .5, p[1], p[2] + .5
     raise AssertionError(f'no free spot near {(x, y, z)}')
+
+
+def free_pair(blocks, x, y, z, gap=2, radius=6, min_distance=2.5):
+    """Two free places gap blocks apart on one level, like two generators, both at least min_distance from (x, y, z)."""
+    x, y, z = int(math.floor(x)), int(math.floor(y)), int(math.floor(z))
+    around = sorted(((dx, dy, dz) for dx in range(-radius, radius + 1) for dz in range(-radius, radius + 1) for dy in range(-1, 4)),
+                    key=lambda d: (d[0] ** 2 + d[2] ** 2 + 2 * d[1] ** 2))
+    far = lambda p: (p[0] - x) ** 2 + (p[2] - z) ** 2 >= min_distance ** 2  # noqa: E731
+    for dx, dy, dz in around:
+        p = (x + dx, y + dy, z + dz)
+        for q in ((p[0] + gap, p[1], p[2]), (p[0], p[1], p[2] + gap)):
+            if far(p) and far(q) and standable(blocks, p) and standable(blocks, q):
+                return (p[0] + .5, p[1], p[2] + .5), (q[0] + .5, q[1], q[2] + .5)
+    raise AssertionError(f'no two free spots {gap} blocks apart near {(x, y, z)}')
 
 
 def wait_for(check, timeout=60, label='condition', interval=0.25):
@@ -456,6 +482,7 @@ def main():
         merchant = wait_for(lambda: next((w for w in a.windows[windows:] if w[1] == 'minecraft:villager'), None), 10, '1.9 merchant window')
         wait_for(lambda: 'MC|TrList' in a.channels[channels:], 5, 'MC|TrList offers')
         time.sleep(0.5)
+        orbs, experience = a.orbs, a.experience
         for slot in (3, 0, 2):  # The bricks onto the cursor, into the payment slot, then take the result (recipe 0).
             a.click(merchant[0], slot)
             time.sleep(0.5)
@@ -476,7 +503,9 @@ def main():
         bricks, sandstone = held('brick'), held('sandstone')
         # The rest of the payment (at least 3 - 1 bricks) and the 4 bought sandstone held on the cursor come back.
         assert bricks >= bricks_open + 2 and sandstone == 24, (bricks_open, bricks, sandstone)
-        ok('shop: hub, 1.9 merchant, purchase, close', f"hub {hub[1:3]}; merchant {merchant[1:3]}; purchase {json.dumps({k: v for k, v in purchase.items() if k not in ('event', 'time', 'instance')}, ensure_ascii=False)}; bricks {bricks_open} -> {bricks} on close, sandstone {sandstone}; refused then resynchronized clicks: {a.refused}")
+        # A 1.9.4 trade drops experience orbs at the merchant (here at the buyer) unless its recipe says otherwise.
+        assert a.orbs == orbs and a.experience == experience, ('trade experience', a.orbs - orbs, 'orbs', experience, a.experience)
+        ok('shop: hub, 1.9 merchant, purchase, close', f"hub {hub[1:3]}; merchant {merchant[1:3]}; purchase {json.dumps({k: v for k, v in purchase.items() if k not in ('event', 'time', 'instance')}, ensure_ascii=False)}; bricks {bricks_open} -> {bricks} on close, sandstone {sandstone}; experience orbs {a.orbs - orbs}; refused then resynchronized clicks: {a.refused}")
         # --- Console commands of tests_gameplay.py in their 1.9 syntax, on the real server with the players online.
         console(f'tp RushBotA {a_spawn[0]:.3f} {a_spawn[1]:.3f} {a_spawn[2]:.3f}')
         time.sleep(1)
@@ -510,6 +539,18 @@ def main():
         picked = {item: held(item) for item in ('iron_shovel', 'leather_chestplate', 'tnt')}
         assert picked['iron_shovel'] >= 1 and picked['leather_chestplate'] >= 1 and picked['tnt'] >= 8, picked
         ok('1.9 console commands of tests_gameplay.py', f"{len(checks)} commands accepted; picked up by A {picked}; e.g. '{answers[9][1][:120]}'")
+        # --- Item merge radius of the 1.21 servers: items at one spot merge, items 2 blocks apart (two generators of
+        # the MDT map) stay apart. Paper 1.9.4's default radius, 2.5 blocks, put them in one pile.
+        here, there = free_pair(blocks, *a_spawn)
+        for spot in (here, here, there):
+            answer = console_says(f'summon Item {spot[0]:.1f} {spot[1] + 0.5:.1f} {spot[2]:.1f} {{Item:{{id:"minecraft:slime_ball",Count:1b}}}}')
+            assert 'Object successfully summoned' in answer, answer
+        time.sleep(4)  # Landing, then the merge pass of resting items (every 25 ticks).
+        answer = console_says('scoreboard players tag @e[type=Item] add slime {Item:{id:"minecraft:slime_ball"}}')
+        piles = answer.count('added')  # One "Tag slime added" line per item entity.
+        console_says('kill @e[type=Item,tag=slime]')
+        assert piles == 2, ('slime ball piles: 2 expected, from 2 balls at one spot and 1 two blocks away', answer)
+        ok('item merge radius of the 1.21 servers', f'3 slime balls, 2 at {here} and 1 at {there}: {piles} piles')
         # --- Respawn with the bed alive: auto-respawn, full health back.
         respawns, seen = a.respawns, len(events())
         console('kill RushBotA')

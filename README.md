@@ -221,8 +221,9 @@ python3 scripts/smoke_network.py
 - le menu et la file ;
 - le déploiement et le transfert ;
 - un coup avec son recul, puis la propulsion TNT ;
-- un achat chez un marchand 1.9 ;
+- un achat chez un marchand 1.9, qui ne donne pas d’expérience ;
 - les commandes console 1.9 de `tests_gameplay.py` ;
+- le rayon de fusion des objets au sol : deux tas à 2 blocs d’écart, comme deux générateurs, restent séparés ;
 - la réapparition, un lit détruit à la TNT et la fin de partie ;
 - l’éditeur, avec un monde 1.9 enregistré, puis `deploy-test`.
 

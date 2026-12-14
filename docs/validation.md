@@ -15,11 +15,20 @@ Corrections trouvées par la partie de bout en bout :
 - Paper 1.9.4 refuse l’option `--nogui` et s’arrête aussitôt. Elle est remplacée par `--nojline`, qui donne une console simple lue sur stdin ;
 - en 1.9, fermer la boutique jette devant le joueur, parfois dans le vide, le paiement resté dans les cases d’échange et l’objet tenu au curseur (`ContainerMerchant.b`, `Container.b`). Le plugin les remet dans l’inventaire, comme en 1.21, sauf à la mort.
 
+Corrections après les premières parties jouées en 1.9.4 :
+- **Les PNJ donnaient de l’expérience.** CraftBukkit 1.9.4 ignore `experienceReward` quand il construit l’offre côté serveur : `rewardExp` reste vrai. Chaque achat faisait donc tomber des orbes au marchand, placé sur le joueur. Le plugin remet `setExperienceReward(false)` sur les offres du marchand.
+- **Les objets de deux générateurs voisins fusionnaient en un seul tas.** Spigot 1.9.4 fusionne les objets au sol jusqu’à 2,5 blocs, la 1.21 jusqu’à 0,5, et la map MDT a des générateurs du même type à 2 blocs l’un de l’autre. L’orchestrateur écrit maintenant dans `spigot.yml` les rayons des serveurs 1.21 : 0,5 pour les objets, -1 pour l’expérience.
+- **`scripts/build.sh` remplace les jars de `artifacts/` en une seule étape.** Un réseau en marche les copie à chaque nouvelle partie : une copie progressive pouvait lui en donner un incomplet.
+
+`smoke_legacy.py` vérifie ces deux corrections :
+- **Achat :** il ne fait apparaître aucune orbe. Sans la correction, il en faisait apparaître une, et le bot gagnait 10 points d’expérience.
+- **Fusion :** 3 boules de slime, dont 2 au même endroit et 1 à 2 blocs, donnent 2 tas.
+
 Vérifié :
 - compilation Maven hors ligne ; les classes sont en Java 8 ;
 - `python3 -m unittest discover -s tests` : **78 tests OK**, dont la conversion de map (`test_convert_map`) ;
-- `python3 scripts/smoke_legacy.py` : **PASS 13/13** avec la map du dépôt. Il fait jouer deux clients 1.9.4 minimaux, écrits en Python, sans Node ;
-- le même test avec la map MDT 1.21 de la VM : **PASS 14/14**. La map est convertie automatiquement au chargement (8 668 blocs, 96 entités de bloc, 48 chunks).
+- `python3 scripts/smoke_legacy.py` : **PASS 14/14** avec la map du dépôt, étapes de l’expérience et de la fusion comprises. Il fait jouer deux clients 1.9.4 minimaux, écrits en Python, sans Node ;
+- le même test avec la map MDT 1.21 de la VM, lancé avant l’ajout de l’étape de fusion : **PASS 14/14**. La map est convertie automatiquement au chargement (8 668 blocs, 96 entités de bloc, 48 chunks).
 
 Le parcours de `smoke_legacy.py` :
 - lobby, menu `/rush`, file 1v1, déploiement, transfert ;
