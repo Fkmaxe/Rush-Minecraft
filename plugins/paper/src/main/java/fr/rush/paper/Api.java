@@ -3,26 +3,51 @@ package fr.rush.paper;
 import com.google.gson.*;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import java.net.URI;
-import java.net.http.*;
-import java.time.Duration;
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 final class Api implements AutoCloseable {
     private final RushPlugin plugin;
-    private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     Api(RushPlugin plugin) { this.plugin=plugin; }
+
+    private static final class Response {
+        final int status; final JsonObject body;
+        Response(int status,JsonObject body) { this.status=status; this.body=body; }
+    }
+
+    private Response request(String path,JsonObject data,int timeoutMillis) throws IOException {
+        HttpURLConnection connection=(HttpURLConnection)new URL(plugin.config.get("api").getAsString()+path).openConnection();
+        try {
+            connection.setConnectTimeout(3000);
+            connection.setReadTimeout(timeoutMillis);
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Authorization","Bearer "+plugin.config.get("token").getAsString());
+            connection.setRequestProperty("Content-Type","application/json");
+            byte[] body=data.toString().getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(body.length);
+            try(OutputStream out=connection.getOutputStream()) { out.write(body); }
+            int status=connection.getResponseCode();
+            InputStream stream=status>=400?connection.getErrorStream():connection.getInputStream();
+            if(stream==null)return new Response(status,new JsonObject());
+            try(Reader reader=new InputStreamReader(stream,StandardCharsets.UTF_8)) {
+                JsonElement parsed=new JsonParser().parse(reader);
+                return new Response(status,parsed.isJsonObject()?parsed.getAsJsonObject():new JsonObject());
+            }
+        } finally { connection.disconnect(); }
+    }
+
     void post(String path, JsonObject data, Consumer<JsonObject> success, Consumer<String> error) {
         executor.submit(()-> {
             try {
-                HttpRequest req=HttpRequest.newBuilder(URI.create(plugin.config.get("api").getAsString()+path))
-                    .timeout(Duration.ofSeconds(8)).header("Authorization","Bearer "+plugin.config.get("token").getAsString())
-                    .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(data.toString())).build();
-                HttpResponse<String> response=client.send(req,HttpResponse.BodyHandlers.ofString());
-                JsonObject result=JsonParser.parseString(response.body()).getAsJsonObject();
-                if(response.statusCode()!=200) throw new IllegalStateException(result.has("error")?result.get("error").getAsString():"API indisponible");
+                Response response=request(path,data,8000);
+                JsonObject result=response.body;
+                if(response.status!=200) throw new IllegalStateException(result.has("error")?result.get("error").getAsString():"API indisponible");
                 if(plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin,()->success.accept(result));
             } catch(Exception ex) {
                 if(plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin,()->error.accept(ex.getMessage()));
@@ -31,12 +56,9 @@ final class Api implements AutoCloseable {
     }
     /** Blocking call: only from Paper's async threads (pre-login), never from the main thread. */
     JsonObject postSync(String path,JsonObject data) throws Exception {
-        HttpRequest req=HttpRequest.newBuilder(URI.create(plugin.config.get("api").getAsString()+path))
-            .timeout(Duration.ofSeconds(4)).header("Authorization","Bearer "+plugin.config.get("token").getAsString())
-            .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(data.toString())).build();
-        HttpResponse<String> response=client.send(req,HttpResponse.BodyHandlers.ofString());
-        if(response.statusCode()!=200) throw new IllegalStateException("API "+response.statusCode());
-        return JsonParser.parseString(response.body()).getAsJsonObject();
+        Response response=request(path,data,4000);
+        if(response.status!=200) throw new IllegalStateException("API "+response.status);
+        return response.body;
     }
     void command(Player player,String action,String[] args,Consumer<JsonObject> consumer) {
         query(player,action,args,consumer,message->Text.error(player,message));

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Produit dist/rush-server/ (+ .tar.gz) : dossier autonome à copier sur la VM, puis sudo ./install.sh
+# Les options sont transmises à Maven (par exemple -o pour compiler hors ligne).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-bash scripts/build.sh -q
+bash scripts/build.sh -q "$@"
 OUT=dist/rush-server
 rm -rf "$OUT" dist/rush-server.tar.gz
 mkdir -p "$OUT/scripts" "$OUT/docs" "$OUT/artifacts"

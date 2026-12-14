@@ -2,14 +2,17 @@
 # Installe (ou met à jour) puis démarre le réseau Rush sur une VM Linux, en root.
 # Fonctionne depuis le dossier de scripts/package.sh ou depuis le dépôt cloné (deploy/install.sh),
 # auquel cas les plugins sont compilés sur la machine.
-#   ./install.sh [--accept-eula] [--dir /opt/rush] [--user rush] [--no-service] [--no-start]
+#   ./install.sh [--accept-eula] [--dir /opt/rush] [--user rush] [--name rush] [--no-service] [--no-start]
 # Relancer le script met à jour le code sans toucher à runtime/ (base, clés, réglages locaux).
+# --name nomme le service systemd et la commande. Un deuxième réseau sur la même machine prend un autre
+# --dir, --user et --name, et d'autres ports dans <dir>/runtime/settings.json, écrit avant l'installation.
 set -euo pipefail
 # « su » sans tiret (Debian) garde le PATH utilisateur, sans /usr/sbin (useradd, runuser, ufw).
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 
 DIR=/opt/rush
 RUSH_USER=rush
+NAME=rush
 ACCEPT_EULA=0
 SERVICE=1
 START=1
@@ -18,9 +21,10 @@ while [ $# -gt 0 ]; do
     --accept-eula) ACCEPT_EULA=1 ;;
     --dir) DIR="$2"; shift ;;
     --user) RUSH_USER="$2"; shift ;;
+    --name) NAME="$2"; shift ;;
     --no-service) SERVICE=0 ;;
     --no-start) START=0 ;;
-    -h|--help) sed -n 2,4p "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n 2,8p "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Option inconnue : $1" >&2; exit 2 ;;
   esac
   shift
@@ -31,6 +35,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 step() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31mErreur : %s\033[0m\n' "$*" >&2; exit 1; }
 as_rush() { (cd "$DIR" && runuser -u "$RUSH_USER" -- "$@"); }
+[[ "$NAME" =~ ^[a-z][a-z0-9_-]{0,31}$ ]] || die "--name : minuscules, chiffres, - et _ (32 caractères au plus)"
 
 [ "$(id -u)" = 0 ] || die "lancer en root (sudo ./install.sh ou su -)"
 [ "$(uname -s)" = Linux ] || die "ce script vise Linux"
@@ -54,6 +59,8 @@ find_java() {
   return 1
 }
 
+# Java 21+ fait tourner Velocity et compile les plugins. Les serveurs de jeu (Paper 1.9.4) tournent
+# sous Java 8 : le JRE Temurin 8 épinglé est téléchargé et vérifié par scripts/download.py.
 step "Dépendances (Java 21+, Python 3.10+, curl)"
 if command -v apt-get >/dev/null; then
   export DEBIAN_FRONTEND=noninteractive
@@ -88,9 +95,9 @@ echo "Java : $JAVA ($(java_major "$JAVA")), $("$PYTHON" -V)"
 
 step "Utilisateur $RUSH_USER et fichiers dans $DIR"
 id "$RUSH_USER" >/dev/null 2>&1 || useradd --system --home-dir "$DIR" --no-create-home --shell /usr/sbin/nologin "$RUSH_USER"
-if [ "$SERVICE" = 1 ] && systemctl is-active --quiet rush; then
-  echo "Arrêt du service pour la mise à jour…"
-  systemctl stop rush
+if [ "$SERVICE" = 1 ] && systemctl is-active --quiet "$NAME"; then
+  echo "Arrêt du service $NAME pour la mise à jour…"
+  systemctl stop "$NAME"
 fi
 install -d -m 755 "$DIR" "$DIR/artifacts"
 if [ "$SRC" != "$DIR" ]; then
@@ -113,7 +120,7 @@ if [ "$BUILD" = 1 ]; then
   as_rush env JAVA_HOME="$JAVA_HOME" PATH="$JAVA_HOME/bin:$PATH" bash scripts/build.sh -q
 fi
 
-step "Téléchargement des serveurs (SHA-256 vérifiés)"
+step "Téléchargement des serveurs et de Java 8 (SHA-256 vérifiés)"
 as_rush "$PYTHON" scripts/download.py
 
 step "EULA Minecraft"
@@ -132,6 +139,12 @@ import json, os, sys
 path, java = sys.argv[1], sys.argv[2]
 settings = json.load(open(path))
 settings['java'] = java
+# Paper 1.9.4 needs Java 8: the downloaded JRE (Linux x86_64) unless java_legacy names another one.
+legacy = settings.get('java_legacy') or 'artifacts/jre8/bin/java'
+if '/' in legacy and not os.path.isabs(legacy):
+    legacy = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(path))), legacy)
+if '/' in legacy and not os.access(legacy, os.X_OK):
+    sys.exit(f"Java 8 introuvable ({legacy}) : définir java_legacy dans {path}")
 if 'max_instances' not in settings:
     ram_gb = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2**30
     settings['max_instances'] = max(1, min(64, int((ram_gb - 2.5) / 1.3)))
@@ -141,29 +154,30 @@ EOF
 chown "$RUSH_USER:$RUSH_USER" "$DIR/runtime/settings.json"
 chmod 600 "$DIR/runtime/settings.json"
 
-step "Commande « rush »"
-cat > /usr/local/bin/rush <<EOF
+step "Commande « $NAME »"
+cat > "/usr/local/bin/$NAME" <<EOF
 #!/bin/sh
 # Raccourci d'administration du réseau Rush installé dans $DIR.
 PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:\$PATH"
 case "\$1" in
-  start|stop|restart) exec systemctl "\$1" rush ;;
-  logs) exec journalctl -u rush -f ;;
+  start|stop|restart) exec systemctl "\$1" $NAME ;;
+  logs) exec journalctl -u $NAME -f ;;
 esac
 cd "$DIR" || exit 1
 if [ "\$(id -un)" = "$RUSH_USER" ]; then exec "$PYTHON" -m orchestrator.cli "\$@"; fi
 if [ "\$(id -u)" = 0 ]; then exec runuser -u "$RUSH_USER" -- "$PYTHON" -m orchestrator.cli "\$@"; fi
 exec sudo -u "$RUSH_USER" "$PYTHON" -m orchestrator.cli "\$@"
 EOF
-chmod 755 /usr/local/bin/rush
+chmod 755 "/usr/local/bin/$NAME"
 
-step "Pare-feu : port 25565/TCP"
+PORT=$(as_rush "$PYTHON" -c 'from orchestrator.cli import read_settings; print(read_settings()["proxy_port"])')
+step "Pare-feu : port $PORT/TCP"
 if command -v ufw >/dev/null && ufw status | grep -q 'Status: active'; then
-  ufw allow 25565/tcp >/dev/null && echo "ufw : 25565/tcp autorisé"
+  ufw allow "$PORT/tcp" >/dev/null && echo "ufw : $PORT/tcp autorisé"
 elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
-  firewall-cmd --permanent --add-port=25565/tcp >/dev/null && firewall-cmd --reload >/dev/null && echo "firewalld : 25565/tcp autorisé"
+  firewall-cmd --permanent --add-port="$PORT/tcp" >/dev/null && firewall-cmd --reload >/dev/null && echo "firewalld : $PORT/tcp autorisé"
 else
-  echo "Aucun pare-feu local actif. Ouvrir 25565/TCP chez l'hébergeur (groupe de sécurité) si besoin."
+  echo "Aucun pare-feu local actif. Ouvrir $PORT/TCP chez l'hébergeur (groupe de sécurité) si besoin."
 fi
 
 if [ "$SERVICE" = 0 ]; then
@@ -175,11 +189,11 @@ fi
 step "Service systemd"
 sed -e "s#^User=.*#User=$RUSH_USER#" -e "s#^WorkingDirectory=.*#WorkingDirectory=$DIR#" \
     -e "s#^ExecStart=.*#ExecStart=$PYTHON -m orchestrator.cli start --diagnostic#" \
-    "$DIR/docs/rush.service" > /etc/systemd/system/rush.service
+    "$DIR/docs/rush.service" > "/etc/systemd/system/$NAME.service"
 systemctl daemon-reload
-systemctl enable --quiet rush
-[ "$START" = 1 ] || { echo "Service installé, non démarré : rush start"; exit 0; }
-systemctl start rush
+systemctl enable --quiet "$NAME"
+[ "$START" = 1 ] || { echo "Service installé, non démarré : $NAME start"; exit 0; }
+systemctl start "$NAME"
 
 echo "Attente du proxy Minecraft (le premier démarrage télécharge et prépare Paper, 1 à 3 min)…"
 for _ in $(seq 1 90); do
@@ -191,17 +205,17 @@ from orchestrator.protocol import ping
 ping("127.0.0.1", read_settings()["proxy_port"])
 sys.exit(not any(s["name"] == "lobby" for s in request("/health")["servers"]))' 2>/dev/null; then
     IP=$(hostname -I 2>/dev/null | awk '{print $1}')
-    step "Serveur prêt : ${IP:-<IP de la VM>}:25565"
+    step "Serveur prêt : ${IP:-<IP de la VM>}:$PORT"
     cat <<EOF
-  rush status                     état du réseau
-  rush role <pseudo> admin        après la première connexion du joueur
-  rush deploy-test --mode 4v4     test de déploiement d'une partie
-  rush logs | stop | start | restart
+  $NAME status                     état du réseau
+  $NAME role <pseudo> admin        après la première connexion du joueur
+  $NAME deploy-test --mode 4v4     test de déploiement d'une partie
+  $NAME logs | stop | start | restart
   Logs PvP : $DIR/runtime/servers/rush-*/plugins/Rush/events-*.jsonl
 EOF
     exit 0
   fi
-  systemctl is-active --quiet rush || die "le service s'est arrêté : journalctl -u rush -n 50, $DIR/runtime/servers/lobby/console.log"
+  systemctl is-active --quiet "$NAME" || die "le service s'est arrêté : journalctl -u $NAME -n 50, $DIR/runtime/servers/lobby/console.log"
   sleep 2
 done
-die "proxy injoignable après 3 min : journalctl -u rush -n 50, $DIR/runtime/proxy/console.log"
+die "proxy injoignable après 3 min : journalctl -u $NAME -n 50, $DIR/runtime/proxy/console.log"

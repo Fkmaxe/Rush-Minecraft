@@ -66,15 +66,14 @@ class Processes:
         port = self.settings['lobby_port'] if not match else next(p for p in range(self.settings['first_match_port'], self.settings['first_match_port']+self.settings['max_instances']) if p not in used)
         folder = self.root / 'runtime' / 'servers' / name
         (folder / 'plugins' / 'Rush').mkdir(parents=True, exist_ok=True)
-        # Paper's immutable jars and its remapping cache (about 3 s of every boot) are reused
-        # after the lobby has bootstrapped them; instances share the same plugin jars.
+        # Paperclip's server jar, patched from the vanilla jar on the lobby's first boot, is reused
+        # by every instance; instances share the same plugin jars.
         if match:
-            for dirname in ('libraries','versions','cache','plugins/.paper-remapped'):
+            for dirname in ('cache',):
                 source = self.root / 'runtime' / 'servers' / 'lobby' / dirname
                 dest = folder / dirname
                 if source.is_dir() and not dest.exists():
                     dest.symlink_to(source, target_is_directory=True)
-        (folder / 'config').mkdir(exist_ok=True)
         if match and match.get('world'):
             copy_world(match['world'], folder / 'world')  # Saved map: each instance plays its own copy.
         shutil.copy2(self.root / 'artifacts' / 'rush-paper.jar', folder / 'plugins' / 'rush-paper.jar')
@@ -84,37 +83,29 @@ class Processes:
         guard.write_text(f'allowed-tokens:\n  - "{self.secret}"\n')
         guard.chmod(0o600)
         (folder / 'bukkit.yml').write_text('settings:\n  allow-end: false\nworlds:\n  world:\n    generator: Rush\n')
-        (folder / 'spigot.yml').write_text('settings:\n  bungeecord: true\n')
+        # BungeeCord forwarding (Velocity's "bungeeguard" mode); BungeeGuard checks the token. Merge radii of the 1.21
+        # servers: with 1.9.4's 2.5 blocks, the items of two generators 2 blocks apart ended up in one pile.
+        (folder / 'spigot.yml').write_text('settings:\n  bungeecord: true\n  restart-on-crash: false\n'
+                                           'world-settings:\n  default:\n    merge-radius:\n      item: 0.5\n      exp: -1.0\n')
         (folder / 'eula.txt').write_text('eula=true\n')
+        # Minecraft 1.9.4 keys: numeric difficulty (2 = normal), no simulation distance. The world
+        # generator is the Rush plugin's (bukkit.yml), so the flat preset is never used.
         (folder / 'server.properties').write_text(f'''server-ip=127.0.0.1
 server-port={port}
 online-mode=false
-enforce-secure-profile=false
 spawn-protection=0
 max-players={4 if match and match.get('editor') else len(match['teams'][0])*2 if match else 100}
 view-distance=4
-simulation-distance=4
-level-type=minecraft:flat
-generator-settings={{"layers":[],"biome":"minecraft:the_void"}}
+level-type=FLAT
 generate-structures=false
+allow-nether=false
 network-compression-threshold=-1
-sync-chunk-writes=false
 allow-flight=true
-difficulty=normal
+difficulty=2
 enable-rcon=false
-pause-when-empty-seconds=-1
+enable-query=false
+snooper-enabled=false
 motd=Rush {name}
-''')
-        (folder / 'config' / 'paper-global.yml').write_text(f'''_version: 31
-proxies:
-  bungee-cord:
-    online-mode: {self.online_mode}
-  velocity:
-    enabled: false
-    online-mode: {self.online_mode}
-    secret: "{self.secret}"
-misc:
-  enable-nether: false
 ''')
         payload = dict(api=f"http://127.0.0.1:{self.settings['api_port']}", token=self.token, id=name,
                        diagnostic=self.settings['diagnostic'],
@@ -126,17 +117,26 @@ misc:
         cfg.write_text(json.dumps(payload, indent=2))
         cfg.chmod(0o600)
         jar = self.root / 'artifacts' / 'paper.jar'
-        self.spawn(name, folder, port, [self.settings['java'], '-XX:ActiveProcessorCount=2', f"-Xms{self.settings['memory_mb']}M", f"-Xmx{self.settings['memory_mb']}M", *G1_FLAGS, '-jar', str(jar), '--nogui'])
+        # Paper 1.9.4 never opens the server GUI and refuses --nogui. --nojline: plain console reader
+        # on the stdin pipe (commands, stop) and logs without terminal codes.
+        self.spawn(name, folder, port, [self.legacy_java(), '-XX:ActiveProcessorCount=2', f"-Xms{self.settings['memory_mb']}M", f"-Xmx{self.settings['memory_mb']}M", *G1_FLAGS, '-jar', str(jar), '--nojline'])
+
+    def legacy_java(self):
+        """Java 8 for Paper 1.9.4 (Velocity keeps settings['java']). A relative path is relative to
+        the installation: by default the JRE that scripts/download.py extracts into artifacts/jre8."""
+        java = self.settings.get('java_legacy') or 'artifacts/jre8/bin/java'
+        return str(self.root / java) if '/' in java and not os.path.isabs(java) else java
 
     def start_proxy(self):
         folder = self.root / 'runtime' / 'proxy'
         (folder / 'plugins').mkdir(parents=True, exist_ok=True)
         shutil.copy2(self.root / 'artifacts' / 'rush-proxy.jar', folder / 'plugins' / 'rush-proxy.jar')
-        # Translation and BungeeGuard forwarding support legacy 1.9.4 clients.
+        # The backends run 1.9.4 (protocol 110): 1.9.4 clients connect natively, newer clients
+        # through ViaVersion. BungeeGuard forwarding carries their identity.
         for jar in ('ViaVersion.jar','ViaBackwards.jar'):
             shutil.copy2(self.root / 'artifacts' / jar, folder / 'plugins' / jar)
         (folder / 'plugins' / 'viaversion').mkdir(exist_ok=True)
-        (folder / 'plugins' / 'viaversion' / 'config.yml').write_text('velocity-ping-interval: -1\nvelocity-ping-save: false\nvelocity-servers:\n  default: 774\n')
+        (folder / 'plugins' / 'viaversion' / 'config.yml').write_text('velocity-ping-interval: -1\nvelocity-ping-save: false\nvelocity-servers:\n  default: 110\n')
         (folder / 'forwarding.secret').write_text(self.secret)
         (folder / 'forwarding.secret').chmod(0o600)
         (folder / 'velocity.toml').write_text(f'''config-version = "2.7"

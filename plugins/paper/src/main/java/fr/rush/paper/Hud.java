@@ -3,6 +3,7 @@ package fr.rush.paper;
 import com.google.gson.*;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.scoreboard.Scoreboard;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -20,11 +21,15 @@ final class Hud {
     JsonObject profile(Player p){return profiles.get(p.getUniqueId());}
     JsonObject network(){return network;}
 
-    static String roleName(String role){return switch(role){case "admin"->"<red>Administrateur";case "moderator"->"<gold>Modérateur";default->"<gray>Joueur";};}
-    static String rolePrefix(String role){return switch(role){case "admin"->"<red><bold>ADMIN</bold></red> ";case "moderator"->"<gold><bold>MODO</bold></gold> ";default->"";};}
+    static String roleName(String role){
+        switch(role){case "admin":return "<red>Administrateur";case "moderator":return "<gold>Modérateur";default:return "<gray>Joueur";}
+    }
+    static String rolePrefix(String role){
+        switch(role){case "admin":return "<red><bold>ADMIN</bold></red> ";case "moderator":return "<gold><bold>MODO</bold></gold> ";default:return "";}
+    }
 
     void join(Player p) {
-        var board=Bukkit.getScoreboardManager().getNewScoreboard();p.setScoreboard(board);
+        Scoreboard board=Bukkit.getScoreboardManager().getNewScoreboard();p.setScoreboard(board);
         sidebars.put(p.getUniqueId(),new Sidebar(board,"<gold><bold>RUSH</bold></gold> <gray>Training"));
         fetch();
     }
@@ -37,11 +42,11 @@ final class Hud {
     void fetch() {
         if(fetching||Bukkit.getOnlinePlayers().isEmpty())return;
         fetching=true;
-        JsonArray ids=new JsonArray();for(Player p:Bukkit.getOnlinePlayers())ids.add(p.getUniqueId().toString());
+        JsonArray ids=new JsonArray();for(Player p:Bukkit.getOnlinePlayers())ids.add(new JsonPrimitive(p.getUniqueId().toString()));
         JsonObject body=new JsonObject();body.add("players",ids);
         plugin.api.post("/profiles",body,r->{
             fetching=false;network=r.getAsJsonObject("network");
-            r.getAsJsonObject("players").entrySet().forEach(e->profiles.put(UUID.fromString(e.getKey()),e.getValue().getAsJsonObject()));
+            for(Map.Entry<String,JsonElement> e:r.getAsJsonObject("players").entrySet())profiles.put(UUID.fromString(e.getKey()),e.getValue().getAsJsonObject());
         },error->fetching=false);
     }
 
@@ -49,13 +54,13 @@ final class Hud {
         JsonObject pr=profiles.get(p.getUniqueId());JsonObject net=network;
         int online=net.has("online")?net.get("online").getAsInt():Bukkit.getOnlinePlayers().size();
         int matches=net.has("matches")?net.get("matches").getAsInt():0;
-        int queued=0;if(net.has("queue"))for(var e:net.getAsJsonObject("queue").entrySet())queued+=e.getValue().getAsInt();
+        int queued=0;if(net.has("queue"))for(Map.Entry<String,JsonElement> e:net.getAsJsonObject("queue").entrySet())queued+=e.getValue().getAsInt();
         boolean offline=net.has("offline")&&net.get("offline").getAsBoolean();
         String role=pr==null?"player":pr.get("role").getAsString();
         int rating=pr==null?1000:pr.get("rating").getAsInt();
         String rank=pr==null||pr.get("rank").isJsonNull()?"—":"#"+pr.get("rank").getAsInt();
-        p.playerListName(Text.mm(rolePrefix(role)+"<white>"+p.getName()+"</white> <dark_gray>•</dark_gray> <gold>"+rating+"</gold>"));
-        p.sendPlayerListHeaderAndFooter(
+        p.setPlayerListName(Text.legacy(rolePrefix(role)+"<white>"+p.getName()+"</white> <dark_gray>•</dark_gray> <gold>"+rating+"</gold>"));
+        p.setPlayerListHeaderFooter(
             Text.mm("\n<gold><bold>RUSH MDT</bold></gold>\n<gray>1v1 • 2v2 • 3v3 • 4v4 • 5v5</gray>\n"),
             Text.mm("\n<gray>En ligne :</gray> <green>"+online+"</green> <dark_gray>|</dark_gray> <gray>Parties :</gray> <yellow>"+matches
                 +"</yellow> <dark_gray>|</dark_gray> <gray>En file :</gray> <yellow>"+queued+"</yellow>\n<gray>Ton Elo :</gray> <gold>"+rating+"</gold> <dark_gray>("+rank+")</dark_gray>"

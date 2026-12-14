@@ -1,7 +1,6 @@
 package fr.rush.paper;
 
 import com.google.gson.*;
-import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
@@ -19,9 +18,9 @@ import java.util.*;
  */
 final class Moderation implements Listener {
     private final RushPlugin plugin;
-    private volatile Set<UUID> frozen=Set.of(), vanished=Set.of();
-    private volatile Map<UUID,String> staff=Map.of();
-    private volatile Map<UUID,JsonObject> muted=Map.of();
+    private volatile Set<UUID> frozen=Collections.emptySet(), vanished=Collections.emptySet();
+    private volatile Map<UUID,String> staff=Collections.emptyMap();
+    private volatile Map<UUID,JsonObject> muted=Collections.emptyMap();
     private boolean polling;
     private int ticks;
 
@@ -36,15 +35,15 @@ final class Moderation implements Listener {
         ticks++;
         if(!polling&&!Bukkit.getOnlinePlayers().isEmpty()) {
             polling=true;
-            JsonArray ids=new JsonArray();for(Player p:Bukkit.getOnlinePlayers())ids.add(p.getUniqueId().toString());
+            JsonArray ids=new JsonArray();for(Player p:Bukkit.getOnlinePlayers())ids.add(new JsonPrimitive(p.getUniqueId().toString()));
             JsonObject body=new JsonObject();body.add("players",ids);
             plugin.api.post("/moderation",body,r->{
                 polling=false;
                 Set<UUID> f=new HashSet<>(),v=new HashSet<>();Map<UUID,String> s=new HashMap<>();Map<UUID,JsonObject> m=new HashMap<>();
-                r.getAsJsonArray("frozen").forEach(e->f.add(UUID.fromString(e.getAsString())));
-                r.getAsJsonArray("vanished").forEach(e->v.add(UUID.fromString(e.getAsString())));
-                r.getAsJsonObject("staff").entrySet().forEach(e->s.put(UUID.fromString(e.getKey()),e.getValue().getAsString()));
-                r.getAsJsonObject("muted").entrySet().forEach(e->m.put(UUID.fromString(e.getKey()),e.getValue().getAsJsonObject()));
+                for(JsonElement e:r.getAsJsonArray("frozen"))f.add(UUID.fromString(e.getAsString()));
+                for(JsonElement e:r.getAsJsonArray("vanished"))v.add(UUID.fromString(e.getAsString()));
+                for(Map.Entry<String,JsonElement> e:r.getAsJsonObject("staff").entrySet())s.put(UUID.fromString(e.getKey()),e.getValue().getAsString());
+                for(Map.Entry<String,JsonElement> e:r.getAsJsonObject("muted").entrySet())m.put(UUID.fromString(e.getKey()),e.getValue().getAsJsonObject());
                 frozen=f;vanished=v;staff=s;muted=m;apply();
             },error->polling=false);
         }
@@ -59,8 +58,8 @@ final class Moderation implements Listener {
         for(Player viewer:Bukkit.getOnlinePlayers())for(Player target:Bukkit.getOnlinePlayers()) {
             if(viewer==target)continue;
             boolean hide=(isVanished(target)&&!isStaff(viewer))||(plugin.arena!=null&&plugin.arena.concealed(target));
-            if(hide&&viewer.canSee(target))viewer.hidePlayer(plugin,target);
-            else if(!hide&&!viewer.canSee(target))viewer.showPlayer(plugin,target);
+            if(hide&&viewer.canSee(target))viewer.hidePlayer(target);
+            else if(!hide&&!viewer.canSee(target))viewer.showPlayer(target);
         }
     }
     @EventHandler public void join(PlayerJoinEvent e){Bukkit.getScheduler().runTask(plugin,this::apply);}
@@ -76,8 +75,8 @@ final class Moderation implements Listener {
     @EventHandler(priority=EventPriority.LOWEST) public void interact(PlayerInteractEvent e){if(isFrozen(e.getPlayer()))e.setCancelled(true);}
     @EventHandler(priority=EventPriority.LOWEST) public void interactEntity(PlayerInteractEntityEvent e){if(isFrozen(e.getPlayer()))e.setCancelled(true);}
     @EventHandler(priority=EventPriority.LOWEST) public void drop(PlayerDropItemEvent e){if(isFrozen(e.getPlayer()))e.setCancelled(true);}
-    @EventHandler(priority=EventPriority.LOWEST) public void damage(EntityDamageEvent e){if(e.getEntity() instanceof Player p&&isFrozen(p))e.setCancelled(true);}
-    @EventHandler(priority=EventPriority.LOWEST) public void attack(EntityDamageByEntityEvent e){if(e.getDamager() instanceof Player p&&isFrozen(p))e.setCancelled(true);}
+    @EventHandler(priority=EventPriority.LOWEST) public void damage(EntityDamageEvent e){if(e.getEntity() instanceof Player&&isFrozen((Player)e.getEntity()))e.setCancelled(true);}
+    @EventHandler(priority=EventPriority.LOWEST) public void attack(EntityDamageByEntityEvent e){if(e.getDamager() instanceof Player&&isFrozen((Player)e.getDamager()))e.setCancelled(true);}
     @EventHandler(priority=EventPriority.LOWEST) public void command(PlayerCommandPreprocessEvent e) {
         if(!isFrozen(e.getPlayer()))return;
         String cmd=e.getMessage().split(" ")[0].toLowerCase(Locale.ROOT);
@@ -85,7 +84,7 @@ final class Moderation implements Listener {
     }
 
     // ------------------------------------------------------------------ chat
-    @EventHandler(priority=EventPriority.LOWEST) public void chat(AsyncChatEvent e) {
+    @EventHandler(priority=EventPriority.LOWEST) public void chat(AsyncPlayerChatEvent e) {
         Player p=e.getPlayer();
         JsonObject mute=muted.get(p.getUniqueId());
         if(mute!=null) {
@@ -114,11 +113,11 @@ final class Moderation implements Listener {
         for(int i=9;i<36;i++)if(inv.getItem(i)!=null)g.set(i-9,inv.getItem(i).clone(),(Runnable)null);
         for(int i=0;i<9;i++)if(inv.getItem(i)!=null)g.set(27+i,inv.getItem(i).clone(),(Runnable)null);
         ItemStack[] armor={inv.getHelmet(),inv.getChestplate(),inv.getLeggings(),inv.getBoots()};
-        for(int i=0;i<4;i++)g.set(45+i,armor[i]!=null?armor[i].clone():Menus.icon(Material.GRAY_STAINED_GLASS_PANE,"<dark_gray>Vide"),(Runnable)null);
-        if(inv.getItemInOffHand().getType()!=Material.AIR)g.set(50,inv.getItemInOffHand().clone(),(Runnable)null);
+        for(int i=0;i<4;i++)g.set(45+i,armor[i]!=null&&armor[i].getType()!=Material.AIR?armor[i].clone():Menus.icon(Material.STAINED_GLASS_PANE,7,"<dark_gray>Vide"),(Runnable)null);
+        if(inv.getItemInOffHand()!=null&&inv.getItemInOffHand().getType()!=Material.AIR)g.set(50,inv.getItemInOffHand().clone(),(Runnable)null);
         g.set(53,Menus.icon(Material.GOLDEN_APPLE,"<yellow>"+target.getName(),"<gray>Vie : <red>"+Math.round(target.getHealth())+"/20","<gray>Mode : <white>"+target.getGameMode().name().toLowerCase(Locale.ROOT),
-            "<gray>Ping : <white>"+target.getPing()+" ms","","<gray>Lecture seule • clic : rafraîchir"),()->invsee(p,name));
-        for(int i=36;i<45;i++)g.set(i,Menus.icon(Material.BLACK_STAINED_GLASS_PANE," "),(Runnable)null);
+            "<gray>Ping : <white>"+RushPlugin.ping(target)+" ms","","<gray>Lecture seule • clic : rafraîchir"),()->invsee(p,name));
+        for(int i=36;i<45;i++)g.set(i,Menus.icon(Material.STAINED_GLASS_PANE,15," "),(Runnable)null);
         g.open(p);
     }
     void goTo(Player p,String name) {
@@ -133,14 +132,14 @@ final class Moderation implements Listener {
         plugin.api.command(p,"staff",new String[]{},r->{
             Menus.Gui g=new Menus.Gui(5,"<aqua><bold>Staff</bold></aqua>");
             boolean v=isVanished(p);
-            g.set(4,v?Menus.glow(Menus.icon(Material.ENDER_EYE,"<aqua><bold>Vanish : activé","<gray>Invisible des joueurs.","","<yellow>Clic : désactiver")):Menus.icon(Material.ENDER_PEARL,"<gray><bold>Vanish : désactivé","","<yellow>Clic : activer"),
+            g.set(4,v?Menus.glow(Menus.icon(Material.EYE_OF_ENDER,"<aqua><bold>Vanish : activé","<gray>Invisible des joueurs.","","<yellow>Clic : désactiver")):Menus.icon(Material.ENDER_PEARL,"<gray><bold>Vanish : désactivé","","<yellow>Clic : activer"),
                 ()->{plugin.menus.command(p,"vanish");Bukkit.getScheduler().runTaskLater(plugin,()->menu(p),25);});
             int games=r.getAsJsonArray("matches").size(),online=r.getAsJsonArray("players").size(),reports=r.getAsJsonArray("reports").size();
             g.set(20,Menus.count(Menus.icon(Material.IRON_SWORD,"<gold><bold>Parties en cours","<gray>"+games+" partie(s)","","<yellow>▶ Clic : regarder"),games),()->games(p,r));
-            g.set(22,Menus.count(Menus.icon(Material.PLAYER_HEAD,"<green><bold>Joueurs connectés","<gray>"+online+" joueur(s)","","<yellow>▶ Clic : sanctionner, freeze, spec…"),online),()->players(p,r));
-            g.set(24,Menus.count(Menus.icon(Material.WRITABLE_BOOK,"<red><bold>Signalements","<gray>"+reports+" récent(s)","","<yellow>▶ Clic : consulter"),reports),()->reports(p,r));
-            g.set(31,Menus.icon(Material.OAK_SIGN,"<aqua>Chat staff","<gray>/sc <message>"),()->suggest(p,"/sc ","Clique puis écris ton message staff"));
-            g.set(40,Menus.icon(Material.OAK_DOOR,"<gray>Fermer"),()->p.closeInventory());
+            g.set(22,Menus.count(Menus.icon(Material.SKULL_ITEM,3,"<green><bold>Joueurs connectés","<gray>"+online+" joueur(s)","","<yellow>▶ Clic : sanctionner, freeze, spec…"),online),()->players(p,r));
+            g.set(24,Menus.count(Menus.icon(Material.BOOK_AND_QUILL,"<red><bold>Signalements","<gray>"+reports+" récent(s)","","<yellow>▶ Clic : consulter"),reports),()->reports(p,r));
+            g.set(31,Menus.icon(Material.SIGN,"<aqua>Chat staff","<gray>/sc <message>"),()->suggest(p,"/sc ","Clique puis écris ton message staff"));
+            g.set(40,Menus.icon(Material.WOOD_DOOR,"<gray>Fermer"),()->p.closeInventory());
             g.frame().open(p);
         });
     }
@@ -160,7 +159,7 @@ final class Moderation implements Listener {
                 "<gray>"+(m.get("ranked").getAsBoolean()?"Classée":"Non classée")+" • "+m.get("state").getAsString(),"","<yellow>Clic : regarder (vanish)","<red>Maj + clic droit : annuler sans résultat"),
                 click->{p.closeInventory();if(click==ClickType.SHIFT_RIGHT)plugin.menus.command(p,"admin","abort",id);else plugin.menus.command(p,"spec",id);});
         }
-        if(i==0)g.set(22,Menus.icon(Material.STRUCTURE_VOID,"<gray>Aucune partie en cours"),()->{});
+        if(i==0)g.set(22,Menus.icon(Material.GLASS_BOTTLE,"<gray>Aucune partie en cours"),()->{});
         g.set(49,Menus.back(),()->menu(p));
         g.frame().open(p);
     }
@@ -168,12 +167,12 @@ final class Moderation implements Listener {
         Menus.Gui g=new Menus.Gui(6,"<aqua>Staff •</aqua> <green><bold>Joueurs</bold></green>");int i=0;
         for(JsonElement e:r.getAsJsonArray("players")) {
             if(i>=45)break;JsonObject row=e.getAsJsonObject();String name=row.get("name").getAsString();
-            List<String> lore=new ArrayList<>(List.of("<gray>Rôle : "+Hud.roleName(row.get("role").getAsString()),"<gray>Serveur : <white>"+row.get("server").getAsString()));
+            List<String> lore=new ArrayList<>(Arrays.asList("<gray>Rôle : "+Hud.roleName(row.get("role").getAsString()),"<gray>Serveur : <white>"+row.get("server").getAsString()));
             if(row.get("frozen").getAsBoolean())lore.add("<aqua>❄ Gelé");
             if(row.get("muted").getAsBoolean())lore.add("<red>✉ Muet");
             if(row.get("vanished").getAsBoolean())lore.add("<dark_aqua>● Vanish");
             lore.add("");lore.add("<yellow>▶ Clic : actions");
-            g.set(i++,Menus.head(name,(row.get("frozen").getAsBoolean()?"<aqua>":"<white>")+name,lore.toArray(String[]::new)),()->actions(p,row));
+            g.set(i++,Menus.head(name,(row.get("frozen").getAsBoolean()?"<aqua>":"<white>")+name,lore.toArray(new String[0])),()->actions(p,row));
         }
         g.set(49,Menus.back(),()->menu(p));
         g.open(p);
@@ -183,21 +182,21 @@ final class Moderation implements Listener {
         boolean here=Bukkit.getPlayerExact(name)!=null,frozenNow=row.get("frozen").getAsBoolean();
         Menus.Gui g=new Menus.Gui(5,"<aqua>Staff •</aqua> <yellow><bold>"+name);
         g.set(4,Menus.head(name,"<yellow>"+name,"<gray>Serveur : <white>"+server),()->{});
-        g.set(10,server.startsWith("rush-")?Menus.icon(Material.ENDER_EYE,"<aqua>Regarder sa partie","<gray>Vanish automatique."):Menus.icon(Material.GRAY_DYE,"<dark_gray>Pas en partie"),
+        g.set(10,server.startsWith("rush-")?Menus.icon(Material.EYE_OF_ENDER,"<aqua>Regarder sa partie","<gray>Vanish automatique."):Menus.icon(Material.INK_SACK,8,"<dark_gray>Pas en partie"),
             ()->{if(server.startsWith("rush-")){p.closeInventory();plugin.menus.command(p,"spec",name);}});
-        g.set(11,here?Menus.icon(Material.ENDER_PEARL,"<aqua>Se téléporter"):Menus.icon(Material.GRAY_DYE,"<dark_gray>Autre serveur"),()->{if(here){p.closeInventory();goTo(p,name);}});
-        g.set(12,here?Menus.icon(Material.CHEST,"<gold>Voir l’inventaire","<gray>Lecture seule."):Menus.icon(Material.GRAY_DYE,"<dark_gray>Autre serveur","<gray>Utilise « Regarder sa partie »."),()->{if(here)invsee(p,name);});
-        g.set(13,Menus.icon(frozenNow?Material.BLUE_ICE:Material.PACKED_ICE,frozenNow?"<green>Dégeler":"<aqua>Geler (freeze)","<gray>Bloque déplacements, combats, commandes."),()->{p.closeInventory();plugin.menus.command(p,"freeze",name);});
+        g.set(11,here?Menus.icon(Material.ENDER_PEARL,"<aqua>Se téléporter"):Menus.icon(Material.INK_SACK,8,"<dark_gray>Autre serveur"),()->{if(here){p.closeInventory();goTo(p,name);}});
+        g.set(12,here?Menus.icon(Material.CHEST,"<gold>Voir l’inventaire","<gray>Lecture seule."):Menus.icon(Material.INK_SACK,8,"<dark_gray>Autre serveur","<gray>Utilise « Regarder sa partie »."),()->{if(here)invsee(p,name);});
+        g.set(13,Menus.icon(frozenNow?Material.ICE:Material.PACKED_ICE,frozenNow?"<green>Dégeler":"<aqua>Geler (freeze)","<gray>Bloque déplacements, combats, commandes."),()->{p.closeInventory();plugin.menus.command(p,"freeze",name);});
         g.set(14,Menus.icon(Material.BOOK,"<gray>Historique des sanctions"),()->{p.closeInventory();plugin.menus.command(p,"history",name);});
         g.set(19,Menus.icon(Material.PAPER,"<yellow>Avertir","<gray>Saisir la raison."),()->suggest(p,"/warn "+name+" ","Clique puis écris la raison de l’avertissement"));
-        g.set(20,Menus.icon(Material.ORANGE_DYE,"<gold>Rendre muet","<yellow>Clic gauche : 15 min","<yellow>Clic droit : 1 h","<gray>Maj + clic : durée et raison libres"),
+        g.set(20,Menus.icon(Material.INK_SACK,14,"<gold>Rendre muet","<yellow>Clic gauche : 15 min","<yellow>Clic droit : 1 h","<gray>Maj + clic : durée et raison libres"),
             click->{if(click.isShiftClick()){suggest(p,"/mute "+name+" ","Clique puis écris : durée raison");return;}p.closeInventory();plugin.menus.command(p,"mute",name,click.isRightClick()?"1h":"15m","Comportement dans le chat");});
         g.set(21,Menus.icon(Material.MILK_BUCKET,"<green>Lever le mute"),()->{p.closeInventory();plugin.menus.command(p,"unmute",name);});
         g.set(22,Menus.icon(Material.IRON_DOOR,"<red>Expulser (kick)","<yellow>Clic : raison « Décision du staff »","<gray>Maj + clic : raison libre"),
             click->{if(click.isShiftClick()){suggest(p,"/kick "+name+" ","Clique puis écris la raison");return;}p.closeInventory();plugin.menus.command(p,"kick",name);});
         g.set(23,Menus.icon(Material.BARRIER,"<dark_red><bold>Bannir","<yellow>Clic gauche : 1 jour","<yellow>Clic droit : 7 jours","<gray>Maj + clic : durée (perm : admin) et raison"),
             click->{if(click.isShiftClick()){suggest(p,"/ban "+name+" ","Clique puis écris : durée raison");return;}p.closeInventory();plugin.menus.command(p,"ban",name,click.isRightClick()?"7d":"1d","Décision du staff");});
-        g.set(24,Menus.icon(Material.LIME_DYE,"<green>Débannir"),()->{p.closeInventory();plugin.menus.command(p,"unban",name);});
+        g.set(24,Menus.icon(Material.INK_SACK,10,"<green>Débannir"),()->{p.closeInventory();plugin.menus.command(p,"unban",name);});
         g.set(40,Menus.back(),()->menu(p));
         g.frame().open(p);
     }
@@ -210,7 +209,7 @@ final class Moderation implements Listener {
                 "<white>"+row.get("reason").getAsString().replace("<","‹"),"","<yellow>Clic gauche : regarder sa partie","<yellow>Clic droit : historique"),
                 click->{p.closeInventory();plugin.menus.command(p,click.isRightClick()?"history":"spec",target);});
         }
-        if(i==0)g.set(22,Menus.icon(Material.STRUCTURE_VOID,"<gray>Aucun signalement"),()->{});
+        if(i==0)g.set(22,Menus.icon(Material.GLASS_BOTTLE,"<gray>Aucun signalement"),()->{});
         g.set(49,Menus.back(),()->menu(p));
         g.frame().open(p);
     }

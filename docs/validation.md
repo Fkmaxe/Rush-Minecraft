@@ -2,7 +2,42 @@
 
 La référence actuelle est [rush-rules.md](rush-rules.md). Les comptes rendus plus anciens ci-dessous décrivent les profils testés à leur date, dont certaines règles ont depuis été remplacées.
 
-## Objets de fin de partie du joueur tué par le dernier coup — 14 décembre 2026
+## La 1.9.4 devient le réseau principal de la VM — 14 décembre 2026, 23 h 36
+
+Elle a repris la place de l’ancien réseau :
+- dossier `/opt/rush`, service et commande `rush`, utilisateur `rush` ;
+- ports d’origine : 25565 pour les joueurs, 25566 pour le lobby, 8787 pour l’API, parties à partir de 25600 ;
+- au plus 7 parties, comme avant, et mode en ligne ;
+- base copiée de la 1.21 (même schéma, code de la base identique sur les deux branches) : 6 joueurs, 23 parties, 10 lignes de statistiques, 6 sanctions dont un avertissement en cours, 1 ami. Les fiches de parties de `runtime/history` ont aussi été copiées.
+
+L’ancien réseau 1.21 est gardé tel quel dans `/opt/rush-1.21-sauvegarde`, éteint et sans service ni commande. `RESTAURER.txt` y décrit le retour en arrière ; l’unité systemd et la commande d’origine sont dans `restauration/`. Dans `/home/debian`, `rush-server.tar.gz` est désormais le paquet 1.9.4, que `maj-rush.sh` installe ; l’archive 1.21 s’appelle `rush-server-1.21.tar.gz`. Le service, la commande et l’utilisateur `rush194` de l’installation côte à côte ont été retirés.
+
+Vérifié :
+- avant l’arrêt, aucune partie en cours et aucun joueur connecté. Coupure d’environ 15 s ;
+- le proxy écoute sur 0.0.0.0:25565 en mode en ligne, et le lobby (MC 1.9.4) sur 25566. Rien n’écoute plus sur 25594, 25595 ni 8794 ;
+- le jar du lobby est le jar empaqueté, et la console du lobby n’a aucune erreur ;
+- `rush deploy-test --mode 1v1` : **PASS** (Paper 1.9.4, protocole 110) ;
+- depuis le poste local, 192.168.1.112:25565 répond au ping et 25594 refuse la connexion ;
+- la sauvegarde a la même empreinte que l’ancien `/opt/rush` arrêté : 1 630 fichiers, 413 Mo. La map `mdt` de la 1.21 n’avait pas changé depuis sa copie du déploiement.
+
+## Réseau 1.9.4 sur la VM, à côté de `/opt/rush` — 14 décembre 2026
+
+`install.sh` prend une option `--name` : le service systemd et la commande d’administration prennent ce nom, et le pare-feu ouvre le `proxy_port` configuré. Sans elle, l’installeur réécrivait toujours le service `rush` et la commande `rush` : une deuxième installation aurait détourné celle en place. `package.sh` transmet ses options à Maven, pour empaqueter hors ligne (`-o`).
+
+Installé sur la VM (192.168.1.112) :
+- dossier `/opt/rush-194`, utilisateur système `rush194`, service et commande `rush194` ;
+- ports : 25594 pour les joueurs, 25595 pour le lobby, 8794 pour l’API, parties à partir de 25700. Au plus 2 parties, car la RAM est partagée avec `/opt/rush`. Mode en ligne ;
+- maps `mdt` et `classic` copiées de `/opt/rush`. `mdt` a été convertie au premier démarrage (8 668 blocs, 96 entités de bloc, 48 chunks), l’original est gardé dans `world.modern` ;
+- comptes admin copiés de la base de `/opt/rush` : FK_Crokmoo, FK_Maxe (deux UUID) et _Yosu_.
+
+Vérifié :
+- téléchargements vérifiés par SHA-256 : Paper 1.9.4-775, Temurin 8u514-b01, Velocity 3.4.0-563, BungeeGuard, ViaVersion et ViaBackwards 5.12.2 ;
+- le jar du lobby est le jar empaqueté, `spigot.yml` a les rayons de fusion de la 1.21, et la console du lobby n’a aucune erreur ;
+- `rush194 deploy-test --mode 1v1` : **PASS** (Paper 1.9.4, protocole 110) ;
+- 192.168.1.112:25594 répond au ping depuis le poste local ;
+- `/opt/rush` est intact : son service est resté actif, et les empreintes sont les mêmes avant et après pour `/usr/local/bin/rush`, `rush.service`, le jar Rush, `runtime/settings.json` et `install.sh`.
+
+## Objets de fin de partie du joueur tué par le dernier coup (version 1.21) — 14 décembre 2026
 
 Symptôme, toujours présent après le correctif des objets fantômes du 13 décembre : en fin de partie, un joueur n’a rien dans sa barre, pas même le lit « Retour au spawn », et doit se reconnecter pour l’avoir. C’est le joueur dont la mort termine la partie.
 
@@ -21,6 +56,64 @@ Vérifié :
 - sur la branche `portage-1.9.4`, le même correctif passe la partie de bout en bout de `smoke_legacy.py` (commit `4bef1a1`). Sans lui, le joueur tué par le dernier coup ne réapparaissait pas, gardait 20 PV et n’avait rien dans sa barre.
 
 **Non testé en jeu sur main** : `smoke_network.py` demande Node et mineflayer, absents ici. Pour le confirmer, finir une partie en tuant le dernier adversaire : il doit réapparaître au milieu de la carte avec le lit en main.
+
+## Portage complet en Minecraft 1.9.4 (branche `portage-1.9.4`) — 14 décembre 2026
+
+Tous les serveurs Paper passent en 1.9.4 (build 775, protocole 110). Ils tournent sous un JRE Temurin 8 épinglé (`artifacts/jre8`). Velocity reste sous Java 21, avec ViaVersion pour les clients plus récents. Un client 1.9.4 joue désormais sans aucune traduction de protocole.
+
+Changements :
+- le plugin est compilé en Java 8 contre l’API et le serveur 1.9.4 (`v1_9_R2`, jar patché par paperclip via `scripts/patch_paper.py`). Les fichiers de configuration gardent les noms modernes, traduits par `Mat` ;
+- les maps sont au format 1.9 (`region` seul, lumière et hauteurs calculées). Au démarrage, l’orchestrateur convertit automatiquement les mondes 1.21 et garde l’original dans `world.modern`. L’éditeur enregistre des mondes 1.9 ;
+- dans l’orchestrateur : `server.properties` et `spigot.yml` au format 1.9, ping en protocole 110, Java 8 pour Paper (`java_legacy`).
+
+Corrections trouvées par la partie de bout en bout :
+- Paper 1.9.4 refuse l’option `--nogui` et s’arrête aussitôt. Elle est remplacée par `--nojline`, qui donne une console simple lue sur stdin ;
+- en 1.9, fermer la boutique jette devant le joueur, parfois dans le vide, le paiement resté dans les cases d’échange et l’objet tenu au curseur (`ContainerMerchant.b`, `Container.b`). Le plugin les remet dans l’inventaire, comme en 1.21, sauf à la mort.
+
+Corrections après les premières parties jouées en 1.9.4 :
+- **Les PNJ donnaient de l’expérience.** CraftBukkit 1.9.4 ignore `experienceReward` quand il construit l’offre côté serveur : `rewardExp` reste vrai. Chaque achat faisait donc tomber des orbes au marchand, placé sur le joueur. Le plugin remet `setExperienceReward(false)` sur les offres du marchand.
+- **Les objets de deux générateurs voisins fusionnaient en un seul tas.** Spigot 1.9.4 fusionne les objets au sol jusqu’à 2,5 blocs, la 1.21 jusqu’à 0,5, et la map MDT a des générateurs du même type à 2 blocs l’un de l’autre. L’orchestrateur écrit maintenant dans `spigot.yml` les rayons des serveurs 1.21 : 0,5 pour les objets, -1 pour l’expérience.
+- **Le joueur tué par le dernier coup n’avait aucun objet en fin de partie.** La partie se termine pendant l’événement de sa mort, et `finish()` lui appliquait déjà l’état d’après-partie, vie remise à 20 comprise. Avec de la vie, il n’était plus mort pour le serveur : la réapparition automatique ne se faisait pas, et sa demande de réapparition était ignorée. Après l’événement, le serveur vidait en plus son inventaire, lit « Retour au spawn » compris. Il fallait se reconnecter pour l’avoir. `finish()` ne touche plus aux joueurs morts : leur réapparition, au tick suivant, leur donne l’état d’après-partie.
+- **`scripts/build.sh` remplace les jars de `artifacts/` en une seule étape.** Un réseau en marche les copie à chaque nouvelle partie : une copie progressive pouvait lui en donner un incomplet.
+
+`smoke_legacy.py` vérifie ces trois corrections :
+- **Achat :** il ne fait apparaître aucune orbe. Sans la correction, il en faisait apparaître une, et le bot gagnait 10 points d’expérience.
+- **Fusion :** 3 boules de slime, dont 2 au même endroit et 1 à 2 blocs, donnent 2 tas.
+- **Fin de partie :** juste après le dernier coup, B réapparaît, et les deux joueurs tiennent en main le lit « Retour au spawn », sans se reconnecter. Sans la correction, A avait son lit, mais B ne réapparaissait pas, gardait 20 PV et n’avait rien dans la case du lit.
+
+Vérifié :
+- compilation Maven hors ligne ; les classes sont en Java 8 ;
+- `python3 -m unittest discover -s tests` : **78 tests OK**, dont la conversion de map (`test_convert_map`) ;
+- `python3 scripts/smoke_legacy.py` : **PASS 14/14** avec la map du dépôt, contrôles de l’expérience, de la fusion et de la fin de partie compris. Il fait jouer deux clients 1.9.4 minimaux, écrits en Python, sans Node ;
+- le même test avec la map MDT 1.21 de la VM, lancé avant l’ajout de ces trois contrôles : **PASS 14/14**. La map est convertie automatiquement au chargement (8 668 blocs, 96 entités de bloc, 48 chunks).
+
+Le parcours de `smoke_legacy.py` :
+- lobby, menu `/rush`, file 1v1, déploiement, transfert ;
+- coup de poing : 2,52 de dégâts avec 4 d’armure ; le recul de 0,3 / 0,28 arrive tel quel au client ;
+- TNT : amorçage, explosion, propulsion reçue par le client ;
+- boutique : le PNJ ouvre le hub, puis le marchand 1.9 « Le Bâtisseur ». Achat de 4 grès pour 1 bronze ; à la fermeture, le paiement restant et l’achat tenu au curseur reviennent dans l’inventaire ;
+- les commandes console de `tests_gameplay.py`, dans leur forme 1.9 ;
+- réapparition avec lit ;
+- lit ennemi : minage refusé, puis lit détruit par une TNT allumée au briquet ;
+- fin de partie : B, tué par le dernier coup, réapparaît aussitôt, puis A et B tiennent le lit « Retour au spawn » ; résultat classé, retour au lobby ;
+- éditeur, avec un monde 1.9 enregistré, puis `deploy-test`.
+
+Dans les consoles, aucune erreur hors de la fermeture du réseau de test : les clients sont coupés et l’API s’arrête avant le proxy.
+
+`scripts/tests_gameplay.py` a été adapté au serveur 1.9.4 :
+- commandes console en syntaxe 1.9 : `effect`, `replaceitem`, `summon Item`, et des étiquettes `scoreboard players tag` à la place des sélecteurs `nbt=` ;
+- noms d’événements 1.9 : `CLAY_BRICK`, `IRON_SPADE`.
+
+Chaque forme a été exécutée sur le serveur 1.9.4 par `smoke_legacy.py`. **Le scénario mineflayer, lui, n’a pas été lancé** : ni Node ni mineflayer ne sont installés.
+
+Indépendamment du portage, certaines de ses assertions étaient déjà dépassées sur main :
+- une pioche en fer Efficacité III, alors que le kit donne une pioche en pierre depuis `ec7e1a4` ;
+- une deuxième manche, alors que les parties sont en BO1 depuis `5c579aa`.
+
+**Non testé** :
+- en jeu avec un vrai client : le ressenti du PvP et l’éclairage de la map convertie ;
+- les clients 1.10 et plus récents, qui passent par ViaVersion ;
+- la VM. Elle n’a pas été touchée : au premier démarrage de cette branche, l’orchestrateur convertira ses maps et gardera les originaux dans `world.modern`.
 
 ## Objets fantômes des clients 1.9.4 — 13 décembre 2026
 

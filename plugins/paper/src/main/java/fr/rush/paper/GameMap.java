@@ -8,12 +8,12 @@ import java.util.*;
 
 /** Map definition shared by games and the editor (mirror of orchestrator/maps.py). */
 final class GameMap {
-    static final List<String> SHOPS=List.of("blocs","armes","armures","equipement");
+    static final List<String> SHOPS=Collections.unmodifiableList(Arrays.asList("blocs","armes","armures","equipement"));
     /** Resources of the single generator kind; diamonds only on a spawn island. */
-    static final List<String> RESOURCES=List.of("bronze","fer","or","diamant");
-    static final List<String> NPC_SHOPS=List.of("blocs","armes","armures","equipement","tout");
+    static final List<String> RESOURCES=Collections.unmodifiableList(Arrays.asList("bronze","fer","or","diamant"));
+    static final List<String> NPC_SHOPS=Collections.unmodifiableList(Arrays.asList("blocs","armes","armures","equipement","tout"));
     /** "main": spawn island of a team. "island": any other island. "flank"/"rear": older maps, same as "island". */
-    static final List<String> BED_TYPES=List.of("main","island","flank","rear");
+    static final List<String> BED_TYPES=Collections.unmodifiableList(Arrays.asList("main","island","flank","rear"));
     /** An NPC or a generator belongs to the island of the nearest bed within this horizontal distance. */
     static final double ISLAND_RADIUS=24;
     /** Highest buildable block: bridge block Y + this, inclusive. */
@@ -71,16 +71,21 @@ final class GameMap {
         return m;
     }
 
+    private static JsonArray numbers(double[] values) {
+        JsonArray a=new JsonArray();
+        for(double v:values)a.add(new JsonPrimitive(v));
+        return a;
+    }
+
     JsonObject toJson() {
         JsonObject o=new JsonObject();
         o.addProperty("name",name);o.add("modes",modes);o.addProperty("enabled",enabled);
         JsonArray spawnArray=new JsonArray(),bedArray=new JsonArray();
-        for(int i=0;i<2;i++)
-            if(spawns[i]==null)spawnArray.add(JsonNull.INSTANCE);else{JsonArray a=new JsonArray();for(double v:spawns[i])a.add(v);spawnArray.add(a);}
+        for(int i=0;i<2;i++)spawnArray.add(spawns[i]==null?JsonNull.INSTANCE:numbers(spawns[i]));
         for(Bed b:beds) {
             JsonObject j=new JsonObject();j.addProperty("id",b.id);j.addProperty("type",b.type);j.addProperty("owner",b.owner);
             j.addProperty("x",b.x);j.addProperty("y",b.y);j.addProperty("z",b.z);j.addProperty("facing",b.facing);
-            JsonArray a=new JsonArray();for(double v:b.spawn)a.add(v);j.add("spawn",a);bedArray.add(j);
+            j.add("spawn",numbers(b.spawn));bedArray.add(j);
         }
         o.add("spawns",spawnArray);o.add("beds",bedArray);
         JsonArray npcArray=new JsonArray();
@@ -108,9 +113,11 @@ final class GameMap {
         return null;
     }
     /** Map bed of a bed block currently in the world, found through its own foot. */
+    @SuppressWarnings("deprecation")
     Bed bedOf(Block block) {
-        if(!(block.getBlockData() instanceof org.bukkit.block.data.type.Bed data))return null;
-        Block foot=data.getPart()==org.bukkit.block.data.type.Bed.Part.FOOT?block:block.getRelative(data.getFacing().getOppositeFace());
+        if(block.getType()!=Material.BED_BLOCK)return null;
+        byte data=block.getData();
+        Block foot=(data&8)==0?block:block.getRelative(Layout.bedFacing(data).getOppositeFace());
         for(Bed bed:beds)if(foot.getX()==bed.x&&foot.getY()==bed.y&&foot.getZ()==bed.z)return bed;
         return null;
     }
@@ -134,7 +141,10 @@ final class GameMap {
         return bed.id.matches("ile_\\d+")?"Île "+bed.id.substring(4):"Île ("+bed.id+")";
     }
     static String shopLabel(String shop) {
-        return switch(shop){case "blocs"->"Le Bâtisseur";case "armes"->"Le Terroriste";case "armures"->"L’Armurier";case "tout"->"Marchand";default->"Le Tavernier";};
+        switch(shop){case "blocs":return "Le Bâtisseur";case "armes":return "Le Terroriste";case "armures":return "L’Armurier";case "tout":return "Marchand";default:return "Le Tavernier";}
     }
-    static Material generatorItem(String type) { return switch(type){case "bronze"->Material.BRICK;case "fer"->Material.IRON_INGOT;case "diamant"->Material.DIAMOND;default->Material.GOLD_INGOT;}; }
+    /** Bronze is the brick item (CLAY_BRICK in 1.9; BRICK is the block there). */
+    static Material generatorItem(String type) {
+        switch(type){case "bronze":return Material.CLAY_BRICK;case "fer":return Material.IRON_INGOT;case "diamant":return Material.DIAMOND;default:return Material.GOLD_INGOT;}
+    }
 }

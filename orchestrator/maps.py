@@ -19,7 +19,10 @@ import math
 import random
 import re
 import shutil
+import sys
 from pathlib import Path
+
+from .convert_map import ConversionError, convert, is_modern
 
 NAME = re.compile(r'[a-z0-9_-]{1,24}')
 MODES = ('1v1', '2v2', '3v3', '4v4', '5v5')
@@ -38,7 +41,8 @@ MAX_BEDS = 16
 MAX_ENTRIES = 256  # NPCs and generators: 16 islands copied from one template must all fit.
 # Only blocks and entities are part of a map. Player data must never travel with it (an editor's
 # inventory and position would follow them into games) and level data is rebuilt by the plugin.
-WORLD_PARTS = ('region', 'entities', 'poi')
+# Minecraft 1.9 keeps blocks and entities together in the region files.
+WORLD_PARTS = ('region',)
 BUILTIN = Path(__file__).resolve().parents[1] / 'maps'
 
 
@@ -235,6 +239,33 @@ class Maps:
         if not (self.dir / 'classic' / 'map.json').exists():
             self._write('classic', CLASSIC)
         self.install_builtin()
+        self.convert_worlds()
+
+    def convert_worlds(self):
+        """Worlds saved before the move to Paper 1.9.4 (modern format) are converted once; the old
+        world stays in world.modern. A map whose blocks cannot all be converted is disabled: a
+        game on it would load an empty world."""
+        for name in self.names():
+            folder = self._path(name)
+            world = folder / 'world'
+            if not (world / 'region').is_dir() or not is_modern(world):
+                continue
+            staging, backup = folder / 'world.convert', folder / 'world.modern'
+            shutil.rmtree(staging, ignore_errors=True)
+            try:
+                summary = convert(world, staging)
+            except ConversionError as error:
+                shutil.rmtree(staging, ignore_errors=True)
+                m = self.load(name)
+                if m['enabled']:
+                    m['enabled'] = False
+                    self._write(name, m)
+                print(f'Map {name} désactivée : monde non convertible au format 1.9 ({error})', file=sys.stderr, flush=True)
+                continue
+            shutil.rmtree(backup, ignore_errors=True)
+            world.rename(backup)
+            staging.rename(world)
+            print(f'Map {name} convertie au format 1.9 ({summary}) ; ancien monde : {backup}', flush=True)
 
     def install_builtin(self, source=BUILTIN):
         """Install shipped maps once. The first MDT install replaces classic in the queues."""

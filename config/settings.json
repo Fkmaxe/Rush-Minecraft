@@ -9,6 +9,7 @@
   "startup_timeout": 180,
   "match_timeout": 11400,
   "java": "java",
+  "java_legacy": "artifacts/jre8/bin/java",
   "diagnostic": false,
   "eula": false,
   "pvp": {

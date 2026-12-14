@@ -1,7 +1,11 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
   <parent><groupId>fr.rush</groupId><artifactId>rush-network</artifactId><version>1.0.0</version><relativePath>../../pom.xml</relativePath></parent>
   <artifactId>rush-paper</artifactId>
-  <dependencies><dependency><groupId>io.papermc.paper</groupId><artifactId>paper-api</artifactId><version>1.21.11-R0.1-SNAPSHOT</version><scope>provided</scope></dependency></dependencies>
+  <!-- Paper 1.9.4 tourne sous Java 8. On compile contre le serveur patché (API Bukkit + code interne v1_9_R2),
+       produit par scripts/build.sh dans .cache/legacy à partir du jar Paper épinglé. -->
+  <properties><maven.compiler.release>8</maven.compiler.release></properties>
+  <dependencies><dependency><groupId>com.destroystokyo.paper</groupId><artifactId>paper-server</artifactId><version>1.9.4-775</version>
+    <scope>system</scope><systemPath>${project.basedir}/../../.cache/legacy/patched_1.9.4.jar</systemPath></dependency></dependencies>
   <build><resources><resource><directory>src/main/resources</directory></resource>
     <resource><directory>../../config</directory><includes><include>shop.json</include><include>gameplay.json</include></includes></resource>
   </resources></build>

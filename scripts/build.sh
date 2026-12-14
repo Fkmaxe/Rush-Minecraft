@@ -2,6 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .cache artifacts
+# Paper 1.9.4 (paperclip) and its Java 8 runtime, then the patched server jar the plugin compiles
+# against (Bukkit API and Minecraft internals v1_9_R2). Pinned and verified; cached afterwards.
+python3 scripts/download.py
+python3 scripts/patch_paper.py
 if command -v mvn >/dev/null; then
   MAVEN=mvn
 else
@@ -12,5 +16,8 @@ else
   fi
 fi
 "$MAVEN" -B -Dmaven.repo.local="$PWD/.cache/m2" package "$@"
-cp plugins/paper/target/rush-paper-1.0.0.jar artifacts/rush-paper.jar
-cp plugins/proxy/target/rush-proxy-1.0.0.jar artifacts/rush-proxy.jar
+# A running network copies these jars into each new game: replace them in one step.
+for jar in paper proxy; do
+  cp "plugins/$jar/target/rush-$jar-1.0.0.jar" "artifacts/.rush-$jar.jar.tmp"
+  mv -f "artifacts/.rush-$jar.jar.tmp" "artifacts/rush-$jar.jar"
+done

@@ -1,21 +1,25 @@
 package fr.rush.paper;
 
 import com.google.gson.*;
-import io.papermc.paper.event.player.AsyncChatEvent;
-import net.kyori.adventure.text.Component;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.command.*;
+import org.bukkit.craftbukkit.v1_9_R2.entity.CraftPlayer;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.player.*;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.block.*;
+import org.bukkit.event.weather.WeatherChangeEvent;
+import org.bukkit.generator.BlockPopulator;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.plugin.java.JavaPlugin;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.logging.*;
+import java.util.stream.Collectors;
 
 /** Entry point: the same plugin runs the lobby, a game (match) or the map editor (editor). */
 public final class RushPlugin extends JavaPlugin implements Listener {
@@ -30,12 +34,22 @@ public final class RushPlugin extends JavaPlugin implements Listener {
     World world;
     private Logger events;
     private FileHandler handler;
+    private static final Set<String> GAME_COMMANDS=new HashSet<>(Arrays.asList("leave","endgame","rematch","status","leaderboard","friend","admin","spec","vanish","freeze","kick","ban","unban","mute","unmute","warn","history","report","sc","staff"));
 
     boolean lobby(){return arena==null&&editor==null;}
 
+    /** Event fields in order, from key/value pairs. */
+    static Map<String,Object> fields(Object... pairs) {
+        Map<String,Object> out=new LinkedHashMap<>();
+        for(int i=0;i+1<pairs.length;i+=2)out.put(String.valueOf(pairs[i]),pairs[i+1]);
+        return out;
+    }
+    /** Latency the server measured, in milliseconds. */
+    static int ping(Player p){return ((CraftPlayer)p).getHandle().ping;}
+
     @Override public void onEnable() {
         try {
-            config=JsonParser.parseString(Files.readString(getDataFolder().toPath().resolve("instance.json"))).getAsJsonObject();
+            config=new JsonParser().parse(new String(Files.readAllBytes(getDataFolder().toPath().resolve("instance.json")),StandardCharsets.UTF_8)).getAsJsonObject();
             events=Logger.getLogger("rush.events."+config.get("id").getAsString()); events.setUseParentHandlers(false);
             handler=new FileHandler(getDataFolder()+"/events-%g.jsonl",10_000_000,5,true);
             handler.setFormatter(new java.util.logging.Formatter(){public String format(LogRecord r){return r.getMessage()+"\n";}});
@@ -48,14 +62,12 @@ public final class RushPlugin extends JavaPlugin implements Listener {
             getServer().getPluginManager().registerEvents(moderation,this);
             // onEnable runs before the default world is created for STARTUP plugins.
             Bukkit.getScheduler().runTask(this,()-> {
-                world=Bukkit.getWorlds().getFirst();
-                world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE,false);
-                world.setGameRule(GameRule.DO_WEATHER_CYCLE,false);
-                world.setGameRule(GameRule.DO_MOB_SPAWNING,false);
-                world.setGameRule(GameRule.DO_IMMEDIATE_RESPAWN,true);
-                world.setGameRule(GameRule.KEEP_INVENTORY,false);
-                world.setGameRule(GameRule.ANNOUNCE_ADVANCEMENTS,false);
-                world.setTime(6000); world.setStorm(false);
+                world=Bukkit.getWorlds().get(0);
+                world.setGameRuleValue("doDaylightCycle","false");
+                world.setGameRuleValue("doMobSpawning","false");
+                world.setGameRuleValue("keepInventory","false");
+                world.setGameRuleValue("announcePlayerAchievements","false");
+                world.setTime(6000); world.setStorm(false); world.setThundering(false);
                 world.getWorldBorder().setCenter(0,0); world.getWorldBorder().setSize(180);
                 if(config.has("editor")&&!config.get("editor").isJsonNull()) {
                     // The editor keeps autosave on: its world is the work in progress.
@@ -70,31 +82,34 @@ public final class RushPlugin extends JavaPlugin implements Listener {
                         getServer().getPluginManager().registerEvents(arena,this);
                         arena.build();
                     } else {
-                        for(int x=-12;x<=12;x++) for(int z=-12;z<=12;z++) world.getBlockAt(x,64,z).setType((x+z)%2==0?Material.SMOOTH_STONE:Material.POLISHED_ANDESITE,false);
-                        for(int x=-12;x<=12;x++)for(int z=-12;z<=12;z++)if(Math.abs(x)==12||Math.abs(z)==12)world.getBlockAt(x,65,z).setType(Material.STONE_BRICK_WALL,false);
+                        // Smooth stone (double slab, data 8) and polished andesite (stone, data 6), cobblestone wall.
+                        for(int x=-12;x<=12;x++) for(int z=-12;z<=12;z++) {
+                            boolean even=(x+z)%2==0;
+                            world.getBlockAt(x,64,z).setTypeIdAndData(even?Material.DOUBLE_STEP.getId():Material.STONE.getId(),(byte)(even?8:6),false);
+                        }
+                        for(int x=-12;x<=12;x++)for(int z=-12;z<=12;z++)if(Math.abs(x)==12||Math.abs(z)==12)world.getBlockAt(x,65,z).setType(Material.COBBLE_WALL,false);
                         world.setSpawnLocation(0,65,0);
                         hud.start();
                     }
                 }
                 moderation.start();
-                event("server_ready",Map.of("instance",config.get("id").getAsString()),false);
+                event("server_ready",fields("instance",config.get("id").getAsString()),false);
                 getLogger().info("RUSH_READY");
             });
         } catch(Exception e) { throw new IllegalStateException("Configuration Rush invalide",e); }
     }
 
+    /** Empty world: maps are copied in or built by the plugin. A fixed spawn skips the vanilla search for land. */
     @Override public ChunkGenerator getDefaultWorldGenerator(String worldName,String id) {
         return new ChunkGenerator() {
-            @Override public boolean shouldGenerateNoise(){return false;}
-            @Override public boolean shouldGenerateSurface(){return false;}
-            @Override public boolean shouldGenerateBedrock(){return false;}
-            @Override public boolean shouldGenerateCaves(){return false;}
-            @Override public boolean shouldGenerateDecorations(){return false;}
-            @Override public boolean shouldGenerateMobs(){return false;}
-            @Override public boolean shouldGenerateStructures(){return false;}
+            @Override public ChunkData generateChunkData(World world,Random random,int x,int z,BiomeGrid biome){return createChunkData(world);}
+            @Override public boolean canSpawn(World world,int x,int z){return true;}
+            @Override public Location getFixedSpawnLocation(World world,Random random){return new Location(world,0.5,65,0.5);}
+            @Override public List<BlockPopulator> getDefaultPopulators(World world){return new ArrayList<>();}
         };
     }
 
+    @SuppressWarnings("deprecation")
     void event(String type,Map<String,?> fields,boolean diagnostic) {
         if(diagnostic && !config.get("diagnostic").getAsBoolean()) return;
         Map<String,Object> data=new LinkedHashMap<>(); data.put("time",java.time.Instant.now().toString()); data.put("event",type);
@@ -102,7 +117,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
     }
 
     void combat(Player p) {
-        var attack=p.getAttribute(Attribute.ATTACK_SPEED);
+        AttributeInstance attack=p.getAttribute(Attribute.GENERIC_ATTACK_SPEED);
         if(attack!=null) attack.setBaseValue(config.getAsJsonObject("pvp").get("attack_speed").getAsDouble());
         p.setMaximumNoDamageTicks(config.getAsJsonObject("pvp").get("hurt_ticks").getAsInt());
         p.setFoodLevel(20); p.setSaturation(20);
@@ -110,7 +125,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
 
     // ------------------------------------------------------------------ lobby
     @EventHandler public void join(PlayerJoinEvent e) {
-        Player p=e.getPlayer(); combat(p); e.joinMessage(null);
+        Player p=e.getPlayer(); combat(p); e.setJoinMessage(null);
         if(!lobby())return;
         p.getInventory().clear(); p.setGameMode(GameMode.ADVENTURE); p.teleport(new Location(world,0.5,65,0.5));
         p.getInventory().setItem(4,Menus.icon(Material.COMPASS,"<gold><bold>Menu Rush</bold></gold> <gray>(clic droit)","<gray>Jouer, équipe, amis, classements."));
@@ -121,10 +136,10 @@ public final class RushPlugin extends JavaPlugin implements Listener {
             +"<click:run_command:'/rush 1v1'><hover:show_text:\"<gray>Rejoindre la file 1v1\"><green><bold>[Jouer 1v1]</bold></green></hover></click> "
             +"<click:run_command:'/leaderboard'><hover:show_text:\"<gray>Top 10 global\"><yellow><bold>[Classement]</bold></yellow></hover></click>");
     }
-    @EventHandler public void quit(PlayerQuitEvent e) { e.quitMessage(null); if(lobby())hud.quit(e.getPlayer()); }
+    @EventHandler public void quit(PlayerQuitEvent e) { e.setQuitMessage(null); if(lobby())hud.quit(e.getPlayer()); }
     /** Hunger only applies to players taking part in a running game; the Tavernier sells steaks. */
     @EventHandler public void hunger(FoodLevelChangeEvent e) {
-        if(arena==null || !(e.getEntity() instanceof Player p) || !arena.playing(p)) e.setCancelled(true);
+        if(arena==null || !(e.getEntity() instanceof Player) || !arena.playing((Player)e.getEntity())) e.setCancelled(true);
     }
     @EventHandler public void lobbyDamage(EntityDamageEvent e) { if((lobby()||editor!=null) && e.getEntity() instanceof Player) e.setCancelled(true); }
     @EventHandler public void lobbyBreak(BlockBreakEvent e) { if(lobby())e.setCancelled(true); }
@@ -136,9 +151,10 @@ public final class RushPlugin extends JavaPlugin implements Listener {
         if(lobby() && e.getItem()!=null && e.getItem().getType()==Material.COMPASS) {e.setCancelled(true);menus.main(e.getPlayer());}
     }
     @EventHandler public void drop(PlayerDropItemEvent e) { if(lobby())e.setCancelled(true); }
-    /** Since 1.17 the server empties the hand on a drop without telling the client, which is expected to have done it:
-     *  1.9.4 clients (ViaBackwards) keep a ghost item until they reconnect. Resend the whole inventory. */
-    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void dropped(PlayerDropItemEvent e) { resync(e.getPlayer()); }
+    /** 1.9 has no weather game rule: rain never starts. */
+    @EventHandler public void weather(WeatherChangeEvent e) { if(e.toWeatherState())e.setCancelled(true); }
+    /** No achievement popups (opening the inventory, picking up wood...). */
+    @EventHandler public void achievement(PlayerAchievementAwardedEvent e) { e.setCancelled(true); }
     private final Set<UUID> resyncs=new HashSet<>();
     /** Full inventory resend on the next tick, at most once per tick and player. */
     void resync(Player p) {
@@ -146,7 +162,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
     }
 
     /** Chat: role and Elo in the lobby, team color in games. Player text is never parsed as markup. */
-    @EventHandler(ignoreCancelled=true) public void chat(AsyncChatEvent e) {
+    @EventHandler(ignoreCancelled=true) public void chat(AsyncPlayerChatEvent e) {
         Player sender=e.getPlayer();
         String prefix;
         if(arena!=null) prefix=arena.chatName(sender);
@@ -155,13 +171,13 @@ public final class RushPlugin extends JavaPlugin implements Listener {
             JsonObject pr=hud.profile(sender);
             prefix=pr==null?"<white>"+sender.getName():Hud.rolePrefix(pr.get("role").getAsString())+"<white>"+sender.getName()+"</white> <dark_gray>[</dark_gray><gold>"+pr.get("rating").getAsInt()+"</gold><dark_gray>]</dark_gray>";
         }
-        Component name=Text.mm(prefix);
-        e.renderer((source,displayName,message,viewer)->name.append(Text.mm(" <dark_gray>»</dark_gray> ")).append(message.colorIfAbsent(net.kyori.adventure.text.format.NamedTextColor.WHITE)));
+        e.setFormat(Text.legacy(prefix).replace("%","%%")+" §8» §f%2$s");
     }
 
     // ------------------------------------------------------------------ commands
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args) {
-        if(!(sender instanceof Player p)) {sender.sendMessage("Administration : python3 -m orchestrator.cli");return true;}
+        if(!(sender instanceof Player)) {sender.sendMessage("Administration : python3 -m orchestrator.cli");return true;}
+        Player p=(Player)sender;
         String action=cmd.getName();
         if(action.equals("map")&&editor!=null){editor.command(p,args);return true;}
         if(action.equals("invsee")||action.equals("goto")) {
@@ -174,51 +190,55 @@ public final class RushPlugin extends JavaPlugin implements Listener {
         if(action.equals("rush")) {
             if(args.length==0) {if(lobby())menus.main(p);else Text.error(p,"Le menu est disponible au lobby");return true;}
             action=args[0]; args=Arrays.copyOfRange(args,1,args.length);
-            if(Set.copyOf(RushItems.MODES).contains(action)) {args=new String[]{action};action="queue";}
+            if(RushItems.MODES.contains(action)) {args=new String[]{action};action="queue";}
         }
         if(action.equals("friend")&&args.length==0&&lobby()){menus.friends(p);return true;}
         if(action.equals("team")&&args.length==0&&lobby()){menus.team(p);return true;}
         if(action.equals("private")&&args.length==0&&lobby()){menus.privateMenu(p);return true;}
-        if(!lobby() && !Set.of("leave","endgame","rematch","status","leaderboard","friend","admin","spec","vanish","freeze","kick","ban","unban","mute","unmute","warn","history","report","sc","staff").contains(action)) {Text.error(p,"Commande indisponible ici : /rush leave pour revenir au lobby");return true;}
+        if(!lobby() && !GAME_COMMANDS.contains(action)) {Text.error(p,"Commande indisponible ici : /rush leave pour revenir au lobby");return true;}
         String finalAction=action;
         api.command(p,action,args,result->{
             Text.ok(p,result.get("message").getAsString());
-            if(result.has("lines")) for(JsonElement line:result.getAsJsonArray("lines"))p.sendMessage(Text.mm("  "+line.getAsString()));
+            if(result.has("lines")) for(JsonElement line:result.getAsJsonArray("lines"))Text.chat(p,"  "+line.getAsString());
             if(finalAction.equals("leave") && arena!=null) arena.forfeit(p);
         });
         return true;
     }
 
+    private static List<String> online(){return Bukkit.getOnlinePlayers().stream().map(Player::getName).collect(Collectors.toList());}
+
     @Override public List<String> onTabComplete(CommandSender s,Command cmd,String label,String[] args) {
         List<String> choices;
-        if(args.length==1) choices=switch(cmd.getName()) {
-            case "rush" -> List.of("1v1","2v2","3v3","4v4","5v5","leave","status","admin","endgame","rematch");
-            case "team" -> List.of("invite","accept","deny","kick","leave","list");
-            case "friend" -> List.of("add","accept","deny","remove","list");
-            case "private" -> List.of("create","join","invite","start","list");
-            case "leaderboard" -> List.of("global","1v1","2v2","3v3","4v4","5v5");
-            case "kick","ban","unban","mute","unmute","warn","freeze","history","report","invsee","goto" -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
-            case "spec" -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
-            case "map" -> editor!=null?List.of("spawn","lit","tp","ile","pnj","gen","bordure","hauteur","vide","info","save","quitter")
-                :List.of("list","create","edit","enable","disable","modes","delete");
-            default -> List.of();
-        };
-        else if(args.length==2) choices=switch(cmd.getName()+" "+args[0]) {
-            case "private create" -> RushItems.MODES;
-            case "team invite","team accept","team deny","team kick","friend add","friend accept","friend deny","friend remove","private invite" ->
-                Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
-            case "map spawn","map lit","map tp" -> List.of("orange","rose");
-            case "map pnj" -> List.of("blocs","armes","armures","equipement","deplacer","supprimer","boutique");
-            case "map gen" -> List.of("bronze","fer","or","supprimer");
-            case "map bordure" -> List.of("centre","100","180","300");
-            default -> List.of();
-        };
-        else if(args.length==2&&Set.of("ban","mute").contains(cmd.getName())) choices=List.of("30m","1h","1d","7d","perm");
-        else if(args.length==3&&cmd.getName().equals("map")&&args[0].equals("pnj")) choices=args[1].equals("boutique")?GameMap.SHOPS:List.of("orange","rose");
-        else if(args.length==3&&cmd.getName().equals("map")&&args[0].equals("create")) choices=List.of("classic","vide");
-        else choices=List.of();
+        if(args.length==1) {
+            switch(cmd.getName()) {
+                case "rush": choices=Arrays.asList("1v1","2v2","3v3","4v4","5v5","leave","status","admin","endgame","rematch");break;
+                case "team": choices=Arrays.asList("invite","accept","deny","kick","leave","list");break;
+                case "friend": choices=Arrays.asList("add","accept","deny","remove","list");break;
+                case "private": choices=Arrays.asList("create","join","invite","start","list");break;
+                case "leaderboard": choices=Arrays.asList("global","1v1","2v2","3v3","4v4","5v5");break;
+                case "kick": case "ban": case "unban": case "mute": case "unmute": case "warn": case "freeze": case "history": case "report":
+                case "invsee": case "goto": case "spec": choices=online();break;
+                case "map": choices=editor!=null?Arrays.asList("spawn","lit","tp","ile","pnj","gen","bordure","hauteur","vide","info","save","quitter")
+                    :Arrays.asList("list","create","edit","enable","disable","modes","delete");break;
+                default: choices=Collections.emptyList();
+            }
+        } else if(args.length==2) {
+            switch(cmd.getName()+" "+args[0]) {
+                case "private create": choices=RushItems.MODES;break;
+                case "team invite": case "team accept": case "team deny": case "team kick": case "friend add": case "friend accept":
+                case "friend deny": case "friend remove": case "private invite": choices=online();break;
+                case "map spawn": case "map lit": case "map tp": choices=Arrays.asList("orange","rose");break;
+                case "map pnj": choices=Arrays.asList("blocs","armes","armures","equipement","deplacer","supprimer","boutique");break;
+                case "map gen": choices=Arrays.asList("bronze","fer","or","supprimer");break;
+                case "map bordure": choices=Arrays.asList("centre","100","180","300");break;
+                default: choices=Collections.emptyList();
+            }
+        }
+        else if(args.length==3&&cmd.getName().equals("map")&&args[0].equals("pnj")) choices=args[1].equals("boutique")?GameMap.SHOPS:Arrays.asList("orange","rose");
+        else if(args.length==3&&cmd.getName().equals("map")&&args[0].equals("create")) choices=Arrays.asList("classic","vide");
+        else choices=Collections.emptyList();
         String typed=args.length==0?"":args[args.length-1].toLowerCase(Locale.ROOT);
-        return choices.stream().filter(v->v.toLowerCase(Locale.ROOT).startsWith(typed)).toList();
+        return choices.stream().filter(v->v.toLowerCase(Locale.ROOT).startsWith(typed)).collect(Collectors.toList());
     }
-    @Override public void onDisable(){if(api!=null)api.close();if(handler!=null){events.removeHandler(handler);handler.close();}}
+    @Override public void onDisable(){if(arena!=null)arena.disable();if(editor!=null)editor.disable();if(api!=null)api.close();if(handler!=null){events.removeHandler(handler);handler.close();}}
 }

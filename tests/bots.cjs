@@ -28,9 +28,10 @@ for (const name of ['RushBotA','RushBotB']) {
   bot.on('kicked',reason=>output({event:'kicked',name,reason}));
   bot.on('error',error=>output({event:'error',name,error:String(error)}));
   bot.on('windowOpen',w=>{
-    // Legacy inventory transactions translated by ViaVersion do not receive a
-    // transaction ACK. Vanilla predicts clicks; mirror that and verify server
-    // purchases/inventory separately in the smoke assertions.
+    // Predict merchant clicks as the vanilla client does instead of waiting for
+    // each transaction ACK (ViaVersion did not translate them when the servers
+    // ran 1.21; Paper 1.9.4 sends them). Purchases and inventories are verified
+    // server-side in the smoke assertions.
     if(w.type==='minecraft:villager')w.requiresConfirmation=false;
     output({event:'window',name,title:w.title});
   });
@@ -47,8 +48,8 @@ readline.createInterface({input:process.stdin}).on('line', async line=> {
     if(req.action==='trade'){
       const w=bot.currentWindow,t=w.trades[req.index];
       bot._client.writeChannel('MC|TrSel',req.index);
-      // ViaVersion forwards selection to modern merchants, which fill inputs on
-      // the server. Wait for those updates before a legacy client moves items.
+      // 1.9 merchants never fill the inputs on selection (1.21 ones did, through
+      // ViaVersion): give the server a moment, then move the missing payment.
       await new Promise(resolve=>setTimeout(resolve,300));
       for(const [slot,input] of [[0,t.inputItem1],[1,t.inputItem2]]){
         if(!input)continue;
