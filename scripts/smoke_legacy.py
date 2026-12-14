@@ -7,8 +7,9 @@ Isolated like scripts/smoke_network.py: loopback-only offline proxy, its own por
 forwarding secret, in .cache/network-legacy-*. Nothing else is touched. Covers the lobby menu and queue,
 deployment and transfer, custom PvP knockback, TNT launch, the shop hub and a 1.9 merchant purchase (no
 experience, as in 1.21), the 1.9 console commands used by tests_gameplay.py, the item merge radius of the
-1.21 servers, respawn, a bed destroyed by TNT, the end of the game, the map editor (1.9 world saved) and
-deploy-test. With a 1.21 map, its automatic conversion is checked too.
+1.21 servers, respawn, a bed destroyed by TNT, the end of the game (both players hold the item back to the
+spawn, even the one killed by the last blow), the map editor (1.9 world saved) and deploy-test. With a 1.21
+map, its automatic conversion is checked too.
 Exits with 1 if a step fails. "Connection reset by peer" and "Control plane unavailable" lines at the very
 end come from the test clients and the API stopping first.
 """
@@ -90,6 +91,40 @@ def flatten(component):
     return text + ''.join(flatten(c) for c in component.get('extra', []))
 
 
+def skip_nbt(data, pos, tag=None):
+    """Position after an NBT value of type tag, or after a named tag (a lone 0 when absent) if tag is None."""
+    if tag is None:
+        tag, pos = data[pos], pos + 1
+        if tag == 0:
+            return pos
+        pos += 2 + struct.unpack('>H', data[pos:pos + 2])[0]
+    if tag in (1, 2, 3, 4, 5, 6):
+        return pos + (0, 1, 2, 4, 8, 4, 8)[tag]
+    if tag in (7, 11):  # Byte array, int array.
+        return pos + 4 + struct.unpack('>i', data[pos:pos + 4])[0] * (1 if tag == 7 else 4)
+    if tag == 8:
+        return pos + 2 + struct.unpack('>H', data[pos:pos + 2])[0]
+    if tag == 9:
+        inner, count = data[pos], struct.unpack('>i', data[pos + 1:pos + 5])[0]
+        pos += 5
+        for _ in range(count):
+            pos = skip_nbt(data, pos, inner)
+        return pos
+    if tag == 10:
+        while data[pos]:
+            pos = skip_nbt(data, pos)
+        return pos + 1
+    raise ValueError(f'NBT tag {tag}')
+
+
+def read_slot(data, pos):
+    """((item id, count), position after) of a 1.9 slot; None instead of the pair when empty."""
+    item = struct.unpack('>h', data[pos:pos + 2])[0]
+    if item == -1:
+        return None, pos + 2
+    return (item, data[pos + 2]), skip_nbt(data, pos + 5)  # Then the damage (short) and the NBT.
+
+
 class Bot:
     """Logs in through the proxy, answers keep-alives, confirms teleports, records what it receives."""
 
@@ -104,6 +139,7 @@ class Bot:
         self.players, self.mobs, self.joins, self.respawns, self.header, self.refused = {}, {}, 0, 0, None, 0
         self.healths = []
         self.orbs, self.experience = 0, None
+        self.inventory, self.held = {}, 0  # Player inventory window (hotbar: slots 36-44), selected hotbar slot.
         self.send(0x00, varint(110) + string('127.0.0.1') + struct.pack('>H', port) + varint(2), raw=True)
         self.send(0x00, string(name), raw=True)
         threading.Thread(target=self.reader, daemon=True).start()
@@ -167,6 +203,7 @@ class Bot:
             self.send(0x04, string('fr_FR') + bytes([4]) + varint(0) + b'\x01' + bytes([0x7F]) + varint(1))
         elif pid == 0x33:  # Respawn: a new client world, without entities, when the dimension changes.
             self.respawns += 1
+            self.inventory, self.held = {}, 0  # The 1.9 client creates a new player, with an empty inventory.
             dimension = struct.unpack('>i', d[:4])[0]
             if dimension != self.dimension:
                 self.players.clear()
@@ -222,6 +259,14 @@ class Bot:
         elif pid == 0x3D:  # Set experience: bar, level, total.
             level, pos = read_varint(d, 4)
             self.experience = read_varint(d, pos)[0]
+        elif pid == 0x14 and d[0] == 0:  # Window items of the player's own inventory.
+            count, pos = struct.unpack('>h', d[1:3])[0], 3
+            for slot in range(count):
+                self.inventory[slot], pos = read_slot(d, pos)
+        elif pid == 0x16 and d[0] == 0:  # Set slot in the player's own inventory.
+            self.inventory[struct.unpack('>h', d[1:3])[0]] = read_slot(d, 3)[0]
+        elif pid == 0x37:  # Held item change.
+            self.held = d[0]
         elif pid == 0x11:  # Confirm transaction: a refused click locks the window until the client acknowledges it.
             wid, action, accepted = d[0], struct.unpack('>h', d[1:3])[0], d[3]
             self.refused += not accepted
@@ -266,6 +311,7 @@ class Bot:
 
     def hold(self, slot):
         self.send(0x17, struct.pack('>h', slot))  # Held item change: hotbar slot 0-8.
+        self.held = slot
 
     def use_on_block(self, x, y, z):
         # Player block placement, top face, main hand; 1.9 sends the cursor as bytes (sixteenths of a block).
@@ -589,13 +635,34 @@ def main():
         destroyed = wait_for(lambda: last('bed_destroyed'), 15, 'enemy bed destroyed')
         assert prime['cause'] == 'PLAYER' and prime['player'] == a_uid, prime
         ok('enemy bed: digging refused, destroyed by a TNT lit by A', f"refusal '{refusal}'; {json.dumps({k: v for k, v in destroyed.items() if k not in ('event', 'time')}, ensure_ascii=False)[:200]}")
-        # --- B dies without bed: game over, both back to the lobby.
+        # --- B dies without bed: game over, both back to the lobby. This last death ends the game within the death
+        # event: B must still respawn at once, then both hold the item back to the spawn, without reconnecting.
+        bed_item = 355  # RushItems.leaveItem, in hotbar slot 4 (window slot 40).
+        respawns, joins = b.respawns, (a.joins, b.joins)
         console('kill RushBotB')
         wait_for(lambda: last('game_finished'), 30, 'game end')
+
+        def hands():
+            return {name: ((bot.inventory.get(40) or (None,))[0], bot.held) for name, bot in (('A', a), ('B', b))}
+
+        seen = {}
+
+        def end_items():
+            now = {'hands': hands(), 'B respawns': b.respawns - respawns, 'B health': b.health}
+            # Read on the game map: the transfer back to the lobby (a join game first) replaces the inventory.
+            assert (a.joins, b.joins) == joins, ('back in the lobby before the end items; last seen on the map', seen)
+            seen.update(now)
+            return now['B respawns'] > 0 and all(hand == (bed_item, 4) for hand in now['hands'].values())
+
+        deadline = time.monotonic() + 10
+        while not end_items():
+            assert time.monotonic() < deadline, ('item back to the spawn (bed, hotbar slot 4) after the last death', seen)
+            time.sleep(0.1)
+        ends = seen['hands']
         wait_for(lambda: core.db.execute('SELECT state FROM matches WHERE id=?', (mid,)).fetchone()[0] == 'finished', 30, 'result received')
         wait_for(lambda: all(abs(bot.pos[0] - 0.5) < 3 and abs(bot.pos[2] - 0.5) < 3 for bot in (a, b)), 60, 'back to the lobby')
         rows = core.db.execute("SELECT * FROM stats WHERE mode='global'").fetchall()
-        ok('game end, ranked result, back to the lobby', f"{json.dumps({k: v for k, v in last('game_finished').items() if k not in ('event', 'time')}, ensure_ascii=False)[:160]}; wins {sum(r['wins'] for r in rows)}")
+        ok('game end, ranked result, back to the lobby', f"{json.dumps({k: v for k, v in last('game_finished').items() if k not in ('event', 'time')}, ensure_ascii=False)[:160]}; wins {sum(r['wins'] for r in rows)}; B respawned, (item, held slot) {ends}")
         # --- Map editor: create from classic, save a 1.9 world, leave.
         wait_for(lambda: not core.active, 30, 'match released')
         core.set_role(a_uid, 'admin')

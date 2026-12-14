@@ -224,7 +224,7 @@ python3 scripts/smoke_network.py
 - un achat chez un marchand 1.9, qui ne donne pas d’expérience ;
 - les commandes console 1.9 de `tests_gameplay.py` ;
 - le rayon de fusion des objets au sol : deux tas à 2 blocs d’écart, comme deux générateurs, restent séparés ;
-- la réapparition, un lit détruit à la TNT et la fin de partie ;
+- la réapparition, un lit détruit à la TNT et la fin de partie, où les deux joueurs tiennent le lit « Retour au spawn », même celui tué par le dernier coup ;
 - l’éditeur, avec un monde 1.9 enregistré, puis `deploy-test`.
 
 Il sort avec le code 1 si une étape échoue.
