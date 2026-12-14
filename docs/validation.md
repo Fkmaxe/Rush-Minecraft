@@ -2,6 +2,23 @@
 
 La référence actuelle est [rush-rules.md](rush-rules.md). Les comptes rendus plus anciens ci-dessous décrivent les profils testés à leur date, dont certaines règles ont depuis été remplacées.
 
+## Réseau 1.9.4 sur la VM, à côté de `/opt/rush` — 14 décembre 2026
+
+`install.sh` prend une option `--name` : le service systemd et la commande d’administration prennent ce nom, et le pare-feu ouvre le `proxy_port` configuré. Sans elle, l’installeur réécrivait toujours le service `rush` et la commande `rush` : une deuxième installation aurait détourné celle en place. `package.sh` transmet ses options à Maven, pour empaqueter hors ligne (`-o`).
+
+Installé sur la VM (192.168.1.112) :
+- dossier `/opt/rush-194`, utilisateur système `rush194`, service et commande `rush194` ;
+- ports : 25594 pour les joueurs, 25595 pour le lobby, 8794 pour l’API, parties à partir de 25700. Au plus 2 parties, car la RAM est partagée avec `/opt/rush`. Mode en ligne ;
+- maps `mdt` et `classic` copiées de `/opt/rush`. `mdt` a été convertie au premier démarrage (8 668 blocs, 96 entités de bloc, 48 chunks), l’original est gardé dans `world.modern` ;
+- comptes admin copiés de la base de `/opt/rush` : FK_Crokmoo, FK_Maxe (deux UUID) et _Yosu_.
+
+Vérifié :
+- téléchargements vérifiés par SHA-256 : Paper 1.9.4-775, Temurin 8u514-b01, Velocity 3.4.0-563, BungeeGuard, ViaVersion et ViaBackwards 5.12.2 ;
+- le jar du lobby est le jar empaqueté, `spigot.yml` a les rayons de fusion de la 1.21, et la console du lobby n’a aucune erreur ;
+- `rush194 deploy-test --mode 1v1` : **PASS** (Paper 1.9.4, protocole 110) ;
+- 192.168.1.112:25594 répond au ping depuis le poste local ;
+- `/opt/rush` est intact : son service est resté actif, et les empreintes sont les mêmes avant et après pour `/usr/local/bin/rush`, `rush.service`, le jar Rush, `runtime/settings.json` et `install.sh`.
+
 ## Portage complet en Minecraft 1.9.4 (branche `portage-1.9.4`) — 14 décembre 2026
 
 Tous les serveurs Paper passent en 1.9.4 (build 775, protocole 110). Ils tournent sous un JRE Temurin 8 épinglé (`artifacts/jre8`). Velocity reste sous Java 21, avec ViaVersion pour les clients plus récents. Un client 1.9.4 joue désormais sans aucune traduction de protocole.

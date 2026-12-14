@@ -22,6 +22,12 @@ sudo ./install.sh                            # demande l’acceptation de l’EU
 
 Depuis un clone du dépôt, lancer directement `deploy/install.sh` en root (`sudo` n’est pas requis si l’on est déjà root) : le script installe alors un JDK et compile les plugins sur la VM. Après un `git pull`, le relancer pour mettre à jour.
 
+**Deuxième réseau sur la même VM**, par exemple pour essayer une autre version sans toucher à `/opt/rush` :
+1. écrire d’autres ports dans `<dossier>/runtime/settings.json` avant l’installation, par exemple `{"proxy_port": 25594, "lobby_port": 25595, "api_port": 8794, "first_match_port": 25700, "max_instances": 2}` ;
+2. lancer `./install.sh --accept-eula --dir /opt/rush-194 --user rush194 --name rush194`.
+
+Le service systemd et la commande prennent ce nom (`rush194 status`), et le pare-feu ouvre le `proxy_port` configuré. `max_instances` limite les parties de ce réseau, qui partage la RAM avec le premier.
+
 Le script installe Java 21 pour Velocity et la compilation (dépôt Temurin si la distribution ne le fournit pas), Python et curl ; les serveurs de jeu tournent sous un JRE Temurin 8 épinglé, téléchargé dans `artifacts/jre8` (Linux x86_64 ; ailleurs, `java_legacy` doit désigner un Java 8). Il crée l’utilisateur système `rush`, copie le réseau dans `/opt/rush`, télécharge les serveurs vérifiés par SHA-256, génère les clés, règle `max_instances` selon la RAM, ouvre 25565/TCP si ufw ou firewalld est actif, installe et démarre le service systemd, puis attend que le lobby réponde. Relancer `sudo ./install.sh` avec une nouvelle archive met à jour le code et redémarre le service sans toucher à `runtime/` (base, clés, réglages locaux). Options : `--dir`, `--user`, `--no-service`, `--no-start`.
 
 **Secours si l’authentification Microsoft/Mojang est en panne :** `rush auth offline && rush restart` accepte les comptes non vérifiés, et `rush auth online && rush restart` revient à la normale. En mode hors ligne, n’importe qui peut prendre n’importe quel pseudo. Pour limiter les dégâts, toutes les parties sont non classées (le classement n’est pas touché), l’administration en jeu est désactivée (utiliser la CLI), et le MOTD affiche « HORS LIGNE ». Les comptes hors ligne ont d’autres UUID : leurs amis et équipes ne sont pas ceux des comptes officiels. Revenir en ligne dès que possible.
