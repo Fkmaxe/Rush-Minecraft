@@ -54,6 +54,8 @@ final class Arena implements Listener {
     private final Map<UUID,int[]> stats=new HashMap<>();
     private final Set<UUID> eliminated=new HashSet<>();
     private final Set<UUID> fellInVoid=new HashSet<>();
+    /** Players whose death was counted, until they respawn. */
+    private final Set<UUID> dead=new HashSet<>();
     private final Set<UUID> spawned=new HashSet<>();
     private final int[] destroyedBeds={0,0};
     private final Set<String> placed=new HashSet<>();
@@ -383,7 +385,8 @@ final class Arena implements Listener {
             Location from=e.getFrom(),to=e.getTo();
             if(from.getX()!=to.getX()||from.getY()!=to.getY()||from.getZ()!=to.getZ())e.setTo(from.clone().setDirection(to.getDirection()));
         } else if(state.equals("finished")&&e.getTo().getY()<Math.min(map.voidY,0)){e.setTo(spawn(sides.get(p.getUniqueId())));
-        } else if(playing(p)&&e.getTo().getY()<Math.min(map.voidY,0)){fellInVoid.add(p.getUniqueId());p.setHealth(0);}
+        // Not once dead: a dead player still sends moves until its respawn, and each setHealth(0) is another death.
+        } else if(playing(p)&&!p.isDead()&&e.getTo().getY()<Math.min(map.voidY,0)){fellInVoid.add(p.getUniqueId());p.setHealth(0);}
     }
 
     // ------------------------------------------------------------------ world rules
@@ -736,6 +739,8 @@ final class Arena implements Listener {
     // ------------------------------------------------------------------ death & respawn
     @EventHandler public void death(PlayerDeathEvent e) {
         Player p=e.getEntity();UUID id=p.getUniqueId();if(!sides.containsKey(id))return;
+        // One death per life: Paper fires the event again for any setHealth(0) before the respawn.
+        if(!dead.add(id)){e.setDeathMessage(null);e.getDrops().clear();e.setDroppedExp(0);fellInVoid.remove(id);return;}
         // Only the three free leather pieces are excluded; all other equipment drops.
         e.setDeathMessage(null);e.setKeepInventory(false);
         List<ItemStack> loot=new ArrayList<>();
@@ -767,6 +772,7 @@ final class Arena implements Listener {
     }
     @EventHandler public void respawn(PlayerRespawnEvent e) {
         Player p=e.getPlayer();if(!sides.containsKey(p.getUniqueId()))return;
+        dead.remove(p.getUniqueId());
         Location point=respawnPoint(side(p));
         e.setRespawnLocation(eliminated.contains(p.getUniqueId())||point==null?mid():point);
         // Hidden before the body is sent again, so the others never see it, not even for one tick.
