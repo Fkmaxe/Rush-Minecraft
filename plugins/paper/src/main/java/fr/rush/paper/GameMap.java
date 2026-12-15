@@ -18,6 +18,10 @@ final class GameMap {
     static final double ISLAND_RADIUS=24;
     /** Highest buildable block: bridge block Y + this, inclusive. */
     static final int BUILD_ABOVE_BRIDGE=9;
+    /** No-build wall between neighbouring spawns: starts this far from the map centre (MDT mid: radius about 18)... */
+    static final double SPAWN_WALL_START=22;
+    /** ...and is twice this wide (MDT spawn islands stay about 27 blocks away from its axis). */
+    static final double SPAWN_WALL_HALF_WIDTH=12;
     static final class Npc { double x,y,z,yaw; String shop; int side; }
     /** A generator is only a position: its island decides whether it drops diamonds and bed rewards. */
     static final class Gen { double x,y,z; }
@@ -126,6 +130,14 @@ final class GameMap {
         Bed best=null;double bestDistance=ISLAND_RADIUS*ISLAND_RADIUS;
         for(Bed bed:beds){double dx=x-(bed.x+0.5),dz=z-(bed.z+0.5),d=dx*dx+dz*dz;if(d<=bestDistance){best=bed;bestDistance=d;}}
         return best;
+    }
+    /** True if a block at this horizontal position would let the two spawn islands be bridged without the mid. */
+    boolean betweenSpawns(double x,double z) {
+        Bed[] main=new Bed[2];
+        for(Bed bed:beds)if(bed.main()&&bed.owner>=0&&bed.owner<2)main[bed.owner]=bed;
+        if(main[0]==null||main[1]==null)return false;
+        return RushRules.betweenSpawns(x,z,borderX,borderZ,main[0].x+0.5,main[0].z+0.5,main[1].x+0.5,main[1].z+0.5,
+            SPAWN_WALL_START,SPAWN_WALL_HALF_WIDTH);
     }
     /** Team whose spawn island holds this generator, or -1. */
     int spawnTeam(Gen gen) {

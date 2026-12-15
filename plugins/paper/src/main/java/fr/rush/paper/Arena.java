@@ -445,6 +445,7 @@ final class Arena implements Listener {
         Block b=e.getBlock();Player p=e.getPlayer();
         if(!playing(p)){e.setCancelled(true);return;}
         if(b.getY()>map.maxY||b.getY()<map.minY){e.setCancelled(true);Text.actionBar(p,"<red>Limite de construction ("+map.minY+" à "+map.maxY+")");return;}
+        if(map.betweenSpawns(b.getX()+0.5,b.getZ()+0.5)){e.setCancelled(true);Text.actionBar(p,"<red>Zone interdite : pas de pont direct entre les deux spawns");return;}
         // The two blocks right above a spawn bed stay free (the respawn spot).
         GameMap.Bed under=map.bedOf(b.getRelative(BlockFace.DOWN));
         if(under==null)under=map.bedOf(b.getRelative(BlockFace.DOWN,2));

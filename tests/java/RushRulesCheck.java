@@ -42,5 +42,17 @@ public final class RushRulesCheck {
         if(facing[0]!=-1||facing[1]!=0)throw new AssertionError("Rotation direction must follow yaw");
         if(RushRules.turnYaw(90,1)!=-180||RushRules.turnYaw(-90,1)!=0||RushRules.turnYaw(-90,3)!=-180||RushRules.turnYaw(0,2)!=-180)
             throw new AssertionError("Yaw turn");
+        // MDT: orange bed (935,992), rose bed (992,935), neighbours across the north-west corner; mid of radius 18.
+        double[][] walled={{960.5,960.5},{930,930},{992.5,992.5},{975,965}};
+        double[][] free={{943.5,981.5},{981.5,943.5},{1011,1011},{940,1024},{1024,940},{1100,1100},{1100,950},{935.5,992.5}};
+        for(double[] p:walled)if(!mdtWall(p))throw new AssertionError("Must be walled: "+p[0]+","+p[1]);
+        for(double[] p:free)if(mdtWall(p))throw new AssertionError("Must stay buildable: "+p[0]+","+p[1]);
+        // Spawns facing each other across the mid: no wall at all.
+        for(double x=-90;x<=90;x+=3)for(double z=-90;z<=90;z+=3)
+            if(RushRules.betweenSpawns(x,z,0.5,0.5,-31.5,0.5,32.5,0.5,22,12))throw new AssertionError("Opposite spawns walled");
+    }
+
+    private static boolean mdtWall(double[] p) {
+        return RushRules.betweenSpawns(p[0],p[1],1024.5,1024.5,935.5,992.5,992.5,935.5,22,12);
     }
 }

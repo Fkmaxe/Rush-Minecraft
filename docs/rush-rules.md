@@ -14,6 +14,7 @@ Le « Smooth Sandstone » du client 1.9.4 est le matériau moderne `CUT_SANDSTON
 - Réapparition après **5 secondes**, si l’équipe possède encore son **lit de spawn**. Les autres lits ne permettent jamais de réapparaître. Pendant l’attente, le joueur est déjà sur son lit, **invisible pour tous** (sans effet d’invisibilité), immobile et intouchable ; il n’est pas spectateur. Un joueur éliminé, lui, devient spectateur.
 - Équipes : **orange** et **rose** (cuir, lits, noms, TAB, scoreboard, menus et notifications).
 - Hauteur de construction : **Y du bloc du pont de base + 9**, inclus (+8 jusqu’au 13 décembre 2026). La carte MDT utilise `bridge_y: 63`, donc Y=72 maximum. L’éditeur permet `/map pont <y>` ; sans argument, il prend le bloc sous les pieds. Une ancienne carte sans `bridge_y` conserve sa limite explicite.
+- **Pas de pont direct entre les deux spawns voisins** (depuis le 15 décembre 2026). Quand les îles de spawn sont voisines, comme sur MDT où elles se font face dans le coin nord-ouest, une bande interdite à la pose de 24 blocs de large part du centre de la carte, passe entre les deux lits de spawn et va jusqu’à la bordure. Elle commence à 22 blocs du centre : le mid reste constructible. Pour aller d’un spawn à l’autre, il faut donc passer par le mid ou faire le tour par les autres îles. Les spawns opposés de part et d’autre du mid n’ont pas de bande.
 
 ## TNT, feu et lits
 
