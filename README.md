@@ -88,6 +88,7 @@ Le matchmaking forme deux équipes de taille exacte en conservant les groupes. U
 | Commande | Usage |
 |---|---|
 | `/rush 1v1`, `/rush 2v2`, `/rush 3v3`, `/rush 4v4` | Inscription du joueur ou de l’équipe, par le chef |
+| `/rush entrainement` | Entraînement aux sauts TNT, seul ou avec toute son équipe (chef), non classé ; aussi l’icône TNT du menu |
 | `/rush leave` | Quitter la file/le salon ou abandonner une partie |
 | `/rush status` | Rôle, équipe et état du réseau |
 | `/team invite <pseudo>` | Invitation persistante, 5 membres maximum |

@@ -23,6 +23,13 @@ final class RushRules {
         return String.format(Locale.ROOT, "%.2fs", Math.max(0, ticks) / 20.0);
     }
 
+    /** Training: one TNT jump, from take-off to landing, for the chat (French decimals). */
+    static String jumpReport(double distance, double height, int ticks, int boosts, boolean record) {
+        return String.format(Locale.FRANCE, "<gray>Saut :</gray> <yellow><bold>%.1f blocs</bold></yellow> <dark_gray>•</dark_gray> <gray>hauteur</gray> <white>+%.1f</white>"
+                + " <dark_gray>•</dark_gray> <white>%.2f s</white>%s%s", distance, Math.max(0, height), ticks / 20.0,
+            boosts > 1 ? " <dark_gray>•</dark_gray> <red>" + boosts + " TNT</red>" : "", record ? " <gold><bold>Record !</bold></gold>" : "");
+    }
+
     /**
      * No-build wall between two neighbouring spawn beds a and b: the band of the given half-width around the ray going
      * from the map centre c through the middle of the two beds, from {@code start} blocks of the centre (the mid stays

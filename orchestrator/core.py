@@ -18,6 +18,10 @@ from pathlib import Path
 from . import maps as mapdata
 
 MODES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4, "5v5": 5}
+# TNT jump practice: the player or his whole party alone on a game map, never ranked nor recorded.
+TRAINING = 'training'
+TRAINING_ENDS = {'training_time_limit': 'temps d’entraînement écoulé', 'roster_join_timeout': 'un joueur ne s’est pas connecté à temps',
+                 'process_failed_or_timeout': 'erreur du serveur', 'moderation': 'arrêté par la modération'}
 ROLES = ('player', 'moderator', 'admin')
 TEAM_MAX = max(MODES.values())
 EDITOR_IDLE_SECONDS = 600
@@ -216,6 +220,15 @@ class Core:
                 ranked = '<gray>non classé : mode hors ligne</gray>' if self.offline else '<gray>classé</gray>'
                 return {'message': f"<green>Recherche d’une partie</green> <gold><bold>{mode}</bold></gold> <dark_gray>•</dark_gray> {ranked}",
                         'lines': [f"<gray>{waiting}/{MODES[mode]*2} joueurs en file.</gray> " + button('Quitter', '/rush leave', 'red', 'Quitter la file')]}
+            if action == TRAINING:
+                owner, members = self.party(p)
+                if owner != p:
+                    raise RuleError("Seul le chef peut lancer l’entraînement de l’équipe")
+                if not set(members) <= self.online:
+                    raise RuleError("Tous les membres doivent être connectés")
+                self.free(members)
+                self.launch(TRAINING, [members, []], False, record=False)
+                return self.message("<red><bold>Entraînement TNT</bold></red> <gray>en préparation, transfert automatique…</gray>")
             if action in ('endgame', 'rematch'):
                 return self.after_game(p, action)
             if action == 'leave':
@@ -652,7 +665,8 @@ class Core:
         if not self.deployer.available():
             raise RuleError("Capacité atteinte, réessayez dans quelques instants")
         ranked = ranked and not self.offline
-        game_map, world = self.maps.choose(mode) if self.maps else (mapdata.CLASSIC, None)
+        # Training uses the maps of real games, the smallest mode's.
+        game_map, world = self.maps.choose('1v1' if mode == TRAINING else mode) if self.maps else (mapdata.CLASSIC, None)
         mid = 'rush-' + secrets.token_hex(6)
         match = dict(id=mid, mode=mode, teams=teams, ranked=ranked, state='starting', created=time.time(), map=game_map, world=world)
         # Reserve roster before spawning to make admission deterministic.
@@ -671,6 +685,9 @@ class Core:
         with self.db:
             self.db.execute("INSERT INTO matches VALUES(?,?,?,?,?,NULL)", (mid, mode, int(ranked), json.dumps(teams), 'starting'))
         self.log('match_starting', match=mid, mode=mode, ranked=ranked, teams=teams, map=game_map['name'])
+        if mode == TRAINING:
+            self.notify_all(teams[0], f"<red><bold>Entraînement TNT</bold></red> <dark_gray>•</dark_gray> <gray>carte</gray> <white>{game_map['name']}</white>")
+            return mid
         kind = 'classée' if ranked else 'non classée'
         for side, team in enumerate(teams):
             mates = ', '.join(self.name(u) for u in team)
@@ -891,6 +908,9 @@ class Core:
                 self.history.abort(match['record'], reason)
             self.release(mid)
             self.log('match_aborted', match=mid, reason=reason)
-            if reason in ABORT_REASONS:
+            if match['mode'] == TRAINING:
+                if reason in TRAINING_ENDS:
+                    self.notify_all(match['teams'][0], f"<gray>Entraînement terminé : {TRAINING_ENDS[reason]}.</gray>")
+            elif reason in ABORT_REASONS:
                 self.notify_all(itertools.chain.from_iterable(match['teams']),
                                 f"<yellow>⚠</yellow> <gray>Partie annulée : {ABORT_REASONS[reason]}. Aucun point attribué.</gray>")

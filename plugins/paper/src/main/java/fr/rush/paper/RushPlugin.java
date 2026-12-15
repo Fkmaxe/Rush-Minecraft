@@ -134,12 +134,13 @@ public final class RushPlugin extends JavaPlugin implements Listener {
         Text.send(p,"<gray>Bienvenue,</gray> <yellow>"+p.getName()+"</yellow><gray> !</gray> "
             +"<click:run_command:'/rush'><hover:show_text:\"<gray>Ouvrir le menu\"><gold><bold>[Menu]</bold></gold></hover></click> "
             +"<click:run_command:'/rush 1v1'><hover:show_text:\"<gray>Rejoindre la file 1v1\"><green><bold>[Jouer 1v1]</bold></green></hover></click> "
+            +"<click:run_command:'/rush entrainement'><hover:show_text:\"<gray>S’entraîner aux sauts TNT, seul ou avec ton équipe\"><red><bold>[Entraînement TNT]</bold></red></hover></click> "
             +"<click:run_command:'/leaderboard'><hover:show_text:\"<gray>Top 10 global\"><yellow><bold>[Classement]</bold></yellow></hover></click>");
     }
     @EventHandler public void quit(PlayerQuitEvent e) { e.setQuitMessage(null); if(lobby())hud.quit(e.getPlayer()); }
-    /** Hunger only applies to players taking part in a running game; the Tavernier sells steaks. */
+    /** Hunger only applies to players taking part in a running game (not training); the Tavernier sells steaks. */
     @EventHandler public void hunger(FoodLevelChangeEvent e) {
-        if(arena==null || !(e.getEntity() instanceof Player) || !arena.playing((Player)e.getEntity())) e.setCancelled(true);
+        if(arena==null || arena.training() || !(e.getEntity() instanceof Player) || !arena.playing((Player)e.getEntity())) e.setCancelled(true);
     }
     @EventHandler public void lobbyDamage(EntityDamageEvent e) { if((lobby()||editor!=null) && e.getEntity() instanceof Player) e.setCancelled(true); }
     @EventHandler public void lobbyBreak(BlockBreakEvent e) { if(lobby())e.setCancelled(true); }
@@ -191,6 +192,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
             if(args.length==0) {if(lobby())menus.main(p);else Text.error(p,"Le menu est disponible au lobby");return true;}
             action=args[0]; args=Arrays.copyOfRange(args,1,args.length);
             if(RushItems.MODES.contains(action)) {args=new String[]{action};action="queue";}
+            if(action.equals("entrainement")) action="training";
         }
         if(action.equals("friend")&&args.length==0&&lobby()){menus.friends(p);return true;}
         if(action.equals("team")&&args.length==0&&lobby()){menus.team(p);return true;}
@@ -211,7 +213,7 @@ public final class RushPlugin extends JavaPlugin implements Listener {
         List<String> choices;
         if(args.length==1) {
             switch(cmd.getName()) {
-                case "rush": choices=Arrays.asList("1v1","2v2","3v3","4v4","5v5","leave","status","admin","endgame","rematch");break;
+                case "rush": choices=Arrays.asList("1v1","2v2","3v3","4v4","5v5","entrainement","leave","status","admin","endgame","rematch");break;
                 case "team": choices=Arrays.asList("invite","accept","deny","kick","leave","list");break;
                 case "friend": choices=Arrays.asList("add","accept","deny","remove","list");break;
                 case "private": choices=Arrays.asList("create","join","invite","start","list");break;

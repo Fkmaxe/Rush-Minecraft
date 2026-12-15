@@ -44,6 +44,21 @@ class CoreTest(unittest.TestCase):
             self.assertEqual(2*size,len(self.core.routing()['routes']))
             self.core.abort(mid,'test')
 
+    def test_training_alone_or_with_party_never_ranked(self):
+        self.cmd(0,'training');mid=next(iter(self.core.active));m=self.core.active[mid]
+        self.assertEqual(('training',[[self.ids[0]],[]],False),(m['mode'],m['teams'],m['ranked']))
+        self.assertNotIn('record',m)
+        for again in (('training',),('queue','1v1')):
+            with self.assertRaises(RuleError):self.cmd(0,*again)
+        self.core.tick();self.assertEqual({self.ids[0]:mid},self.core.routing()['routes'])
+        self.core.abort(mid,'training_left')
+        self.assertFalse(self.core.active);self.assertFalse(self.core.routes)
+        self.group(1,[2])
+        with self.assertRaises(RuleError):self.cmd(2,'training')
+        self.cmd(1,'training');mid=next(iter(self.core.active))
+        self.assertEqual(sorted(self.ids[1:3]),sorted(self.core.active[mid]['teams'][0]))
+        self.assertEqual(0,self.core.db.execute('SELECT count(*) FROM stats').fetchone()[0])
+
     def test_no_duplicate_queue_or_cross_mode(self):
         self.cmd(0,'queue','1v1')
         with self.assertRaises(RuleError):self.cmd(0,'queue','2v2')

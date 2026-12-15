@@ -97,6 +97,8 @@ final class Menus implements Listener {
                 in?"<red>■ Clic : quitter la file":"<green>▶ Clic : rejoindre la file"),Math.max(1,waiting));
             g.set(20+i,in?glow(item):item,()->{p.closeInventory();if(in)command(p,"leave");else command(p,"queue",mode);});
         }
+        g.set(31,icon(Material.TNT,"<red><bold>Entraînement TNT</bold></red> <gray>— sauts TNT","<gray>Seul, ou avec ton équipe si tu en es le chef.",
+            "<gray>TNT et blocs illimités, aucun dégât.","<gray>Chaque saut est mesuré. Non classé.","","<green>▶ Clic : lancer"),()->{p.closeInventory();command(p,"training");});
         g.set(38,icon(Material.BANNER,15,"<aqua>Mon équipe","<gray>Joue en groupe (5 max).",pr!=null&&pr.getAsJsonArray("party").size()>0?"<gray>Membres : <white>"+pr.getAsJsonArray("party").size():"<dark_gray>Aucune équipe","","<yellow>▶ Clic : gérer"),()->team(p));
         g.set(39,icon(Material.EMERALD,"<green>Mes amis","<gray>Demandes, présence, invitations.","","<yellow>▶ Clic : ouvrir"),()->friends(p));
         g.set(40,icon(Material.GOLD_INGOT,"<gold>Classements","<gray>Top 10 par Elo.","","<yellow>▶ Clic : ouvrir"),()->rankings(p,"global"));

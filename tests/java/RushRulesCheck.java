@@ -42,6 +42,11 @@ public final class RushRulesCheck {
         if(facing[0]!=-1||facing[1]!=0)throw new AssertionError("Rotation direction must follow yaw");
         if(RushRules.turnYaw(90,1)!=-180||RushRules.turnYaw(-90,1)!=0||RushRules.turnYaw(-90,3)!=-180||RushRules.turnYaw(0,2)!=-180)
             throw new AssertionError("Yaw turn");
+        String jump=RushRules.jumpReport(23.44,11.96,37,2,true);
+        if(!jump.contains("23,4 blocs")||!jump.contains("+12,0")||!jump.contains("1,85 s")||!jump.contains("2 TNT")||!jump.contains("Record"))
+            throw new AssertionError("Jump report: "+jump);
+        String plain=RushRules.jumpReport(8,-1,20,1,false);
+        if(plain.contains("TNT")||plain.contains("Record")||!plain.contains("+0,0"))throw new AssertionError("Plain jump report: "+plain);
         // MDT: orange bed (935,992), rose bed (992,935), neighbours across the north-west corner; mid of radius 18.
         double[][] walled={{960.5,960.5},{930,930},{992.5,992.5},{975,965}};
         double[][] free={{943.5,981.5},{981.5,943.5},{1011,1011},{940,1024},{1024,940},{1100,1100},{1100,950},{935.5,992.5}};

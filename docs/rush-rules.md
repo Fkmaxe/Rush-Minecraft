@@ -44,6 +44,17 @@ Le message affiché est :
 
 La récompense se déclenche à chaque lit intermédiaire éligible, sans ajouter de cœurs au-delà des 4 cœurs supplémentaires. Le compteur repart de zéro à chaque manche.
 
+### Entraînement TNT
+
+Mode à part, lancé depuis le lobby (icône TNT du menu ou `/rush entrainement`), depuis le 15 décembre 2026. Le joueur, ou toute son équipe si c’est le chef qui le lance, se retrouve seul sur une carte de jeu choisie comme pour un 1v1, dans l’équipe orange.
+
+- Même physique de saut et même armure de cuir que dans une vraie partie, mêmes limites de construction et même bande interdite entre les spawns.
+- TNT et grès lisse remis à 64 chaque seconde, briquet et pioche incassables.
+- Aucun dégât, ni TNT, ni chute, ni coup. Pas de faim, pas de PNJ ni de générateurs, et les lits ne cassent pas.
+- Chaque saut est mesuré du décollage à l’atterrissage : distance horizontale, hauteur gagnée, durée, et nombre de TNT si d’autres l’ont relancé en vol. Le meilleur saut de chacun s’affiche dans le scoreboard.
+- Tomber à plus de 5 blocs sous le bas de la zone constructible ramène au dernier décollage. La plume y ramène aussi à tout moment. L’horloge remet la carte à zéro : blocs posés retirés, blocs cassés remis, TNT allumées supprimées.
+- Rien n’est classé ni enregistré dans l’historique. La session se ferme quand plus personne n’y est, ou au bout de `time_limit_seconds` (1 h).
+
 ## PNJ et boutiques
 
 Tous les PNJ centraux de l’île ouvrent le même premier inventaire au clic droit : choix entre les quatre marchands. Les quatre PNJ latéraux ouvrent directement leur **fenêtre de commerce Minecraft**. Après le menu de choix des PNJ centraux, chaque catégorie ouvre cette même fenêtre de commerce.

@@ -25,6 +25,7 @@ import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.scoreboard.*;
 import org.bukkit.util.Vector;
 import java.util.*;
@@ -45,7 +46,23 @@ final class Arena implements Listener {
     /** Legacy knockback of a hit, sent in place of the vanilla one by the velocity event of the same tick. */
     private static final class Knock { final Vector velocity; final int tick;
         Knock(Vector velocity,int tick){this.velocity=velocity;this.tick=tick;} }
+    /** Training: a TNT jump being measured, from its take-off; more TNT may boost it before landing. */
+    private static final class Flight { final Location start; final int tick; double top; int boosts=1;
+        Flight(Location start,int tick){this.start=start;this.tick=tick;top=start.getY();} }
     private static final int JOIN_TIMEOUT=120;
+    /** Training refills TNT and blocks up to a full stack every second. */
+    private static final int TRAINING_STACK=64;
+    /** Training: a player this far below the build floor is brought back. */
+    private static final int TRAINING_VOID_MARGIN=5;
+    /**
+     * Training: TNT jumps alone or with one's party on a game map. Same physics, rules and build limits, but no
+     * damage, no beds to break, no shops nor generators; unlimited TNT and blocks; the void brings the player back
+     * to his last take-off; each jump is measured. Never ends by itself before the time limit.
+     */
+    private final boolean training;
+    private final Map<UUID,Location> takeoffs=new HashMap<>();
+    private final Map<UUID,Flight> flights=new HashMap<>();
+    private final Map<UUID,Double> bestJumps=new HashMap<>();
     private final int suddenDeath,timeLimit;
     private final RushPlugin plugin;
     final GameMap map;
@@ -100,7 +117,8 @@ final class Arena implements Listener {
         JsonObject match=plugin.config.getAsJsonObject("match");
         map=GameMap.parse(match.getAsJsonObject("map"));
         mode=match.get("mode").getAsString();
-        bestOf=plugin.items.seconds("best_of");
+        training=mode.equals("training");
+        bestOf=training?1:plugin.items.seconds("best_of");
         for(GameMap.Bed bed:map.beds)beds.add(new BedState(bed));
         JsonArray rosters=match.getAsJsonArray("teams");
         for(int side=0;side<2;side++)for(JsonElement e:rosters.get(side).getAsJsonArray()) {
@@ -113,6 +131,7 @@ final class Arena implements Listener {
     private double pvp(String key){return plugin.config.getAsJsonObject("pvp").get(key).getAsDouble();}
     private double pvp(String key,double fallback){return plugin.config.getAsJsonObject("pvp").has(key)?pvp(key):fallback;}
     String mode(){return mode;}
+    boolean training(){return training;}
     int side(Player p){Integer side=sides.get(p.getUniqueId());return side==null?0:side;}
     private boolean rule(String key){return plugin.items.enabled(key);}
     private int value(String key){return plugin.items.seconds(key);}
@@ -139,14 +158,14 @@ final class Arena implements Listener {
         plugin.world.getWorldBorder().setCenter(map.borderX,map.borderZ);plugin.world.getWorldBorder().setSize(map.borderSize);
         Location start=spawn(0);plugin.world.setSpawnLocation(start.getBlockX(),start.getBlockY(),start.getBlockZ());
         for(Entity entity:plugin.world.getEntities())if(stray(entity))entity.remove();
-        for(GameMap.Npc npc:map.npcs)spawnNpc(npc);
+        if(!training)for(GameMap.Npc npc:map.npcs)spawnNpc(npc);
         board=Bukkit.getScoreboardManager().getNewScoreboard();
         for(int side=0;side<2;side++) {
             teams[side]=board.registerNewTeam(side+(side==0?"orange":"rose"));
             teams[side].setPrefix(Text.legacy(side==0?"<gold>[O] ":"<light_purple>[R] ")); // The name tag takes the prefix color.
             teams[side].setAllowFriendlyFire(false);
         }
-        sidebar=new Sidebar(board,"<gold><bold>RUSH MDT</bold></gold>"+(rounds()?" <dark_gray>•</dark_gray> <yellow>BO"+bestOf:""));
+        sidebar=new Sidebar(board,training?"<red><bold>ENTRAÎNEMENT TNT</bold></red>":"<gold><bold>RUSH MDT</bold></gold>"+(rounds()?" <dark_gray>•</dark_gray> <yellow>BO"+bestOf:""));
         Bukkit.getScheduler().runTaskTimer(plugin,this::tick,20,20);
         Bukkit.getScheduler().runTaskTimer(plugin,this::generators,5,5);
         Bukkit.getScheduler().runTaskTimer(plugin,this::anchorNpcs,5,5);
@@ -219,8 +238,12 @@ final class Arena implements Listener {
                 if(countdown--<=0) {
                     state="running";
                     for(UUID id:sides.keySet()) {if(!member(id))continue;Player p=Bukkit.getPlayer(id);p.setGameMode(GameMode.SURVIVAL);equip(p);
-                        Text.title(p,rounds()?"<green><bold>Manche "+round:"<green><bold>C’est parti !","<gray>Protège les lits de départ de ton équipe",0,30,10);Text.sound(p,Sound.ENTITY_PLAYER_LEVELUP,1f);}
-                    broadcast((rounds()?"<green><bold>Manche "+round+" !</bold></green>":"<green><bold>La partie commence !</bold></green>")+" <gray>Chaque lit détruit donne +"+value("heart_bonus")/2+" cœurs à ton équipe (maximum +"+value("heart_bonus_cap")/2+"). Boutique : clic droit sur un PNJ.</gray>");
+                        if(training)Text.title(p,"<red><bold>Entraînement TNT","<gray>TNT illimitée • aucun dégât",0,30,10);
+                        else Text.title(p,rounds()?"<green><bold>Manche "+round:"<green><bold>C’est parti !","<gray>Protège les lits de départ de ton équipe",0,30,10);
+                        Text.sound(p,Sound.ENTITY_PLAYER_LEVELUP,1f);}
+                    if(training)broadcast("<red><bold>Entraînement TNT !</bold></red> <gray>Pose une TNT, allume-la et place-toi contre elle, en regardant où tu veux aller. "
+                        +"Chaque saut est mesuré. La plume te ramène au dernier décollage (le vide aussi), l’horloge remet la carte à zéro.</gray>");
+                    else broadcast((rounds()?"<green><bold>Manche "+round+" !</bold></green>":"<green><bold>La partie commence !</bold></green>")+" <gray>Chaque lit détruit donne +"+value("heart_bonus")/2+" cœurs à ton équipe (maximum +"+value("heart_bonus_cap")/2+"). Boutique : clic droit sur un PNJ.</gray>");
                     plugin.event(round==1?"game_started":"round_started",RushPlugin.fields("round",round),false);
                     checkWin();
                 } else for(Player p:Bukkit.getOnlinePlayers()){
@@ -229,6 +252,10 @@ final class Arena implements Listener {
                 }
             } else {state="waiting";countdown=5;}
             if(round==1&&seconds>JOIN_TIMEOUT)abort("roster_join_timeout");
+        } else if(state.equals("running")&&training) {
+            elapsed++;
+            for(Player p:Bukkit.getOnlinePlayers())if(playing(p))refill(p);
+            if(elapsed>=timeLimit)abort("training_time_limit");
         } else if(state.equals("running")) {
             elapsed++;
             updateTrackers();
@@ -243,7 +270,7 @@ final class Arena implements Listener {
     }
     /** Every 5 ticks: each generator keeps its own period (half a second is possible). */
     private void generators() {
-        if(!state.equals("running"))return;
+        if(!state.equals("running")||training)return;
         generatorTicks+=5;
         for(GameMap.Gen gen:map.generators) {
             Map<String,Integer> counters=genTicks.computeIfAbsent(gen,g->new HashMap<>());
@@ -276,8 +303,33 @@ final class Arena implements Listener {
 
     // ------------------------------------------------------------------ HUD
     private int alive(int side){return (int)sides.entrySet().stream().filter(e->e.getValue()==side&&!eliminated.contains(e.getKey())&&Bukkit.getPlayer(e.getKey())!=null).count();}
+    private static String blocks(double distance){return String.format(Locale.FRANCE,"%.1f",distance);}
+    /** Training: time left and each player's best jump. */
+    private void trainingHud() {
+        List<String> lines=new ArrayList<>();
+        if(state.equals("running"))lines.add("<gray>Temps restant : <white>"+Text.clock(timeLimit-elapsed));
+        else if(state.equals("countdown"))lines.add("<gray>Départ dans <yellow>"+(countdown+1)+" s");
+        else if(state.equals("waiting"))lines.add("<gray>Joueurs : <yellow>"+sides.keySet().stream().filter(id->Bukkit.getPlayer(id)!=null).count()+"/"+sides.size());
+        else lines.add("<gray>Entraînement terminé");
+        lines.add("");
+        lines.add("<gold>Meilleurs sauts");
+        for(UUID id:sides.keySet())if(Bukkit.getPlayer(id)!=null)
+            lines.add("<white>"+name(id)+" <gray>: <yellow>"+(bestJumps.containsKey(id)?blocks(bestJumps.get(id))+" blocs":"—"));
+        lines.add("");
+        lines.add("<gray>Plume : <white>retour au décollage");
+        lines.add("<gray>Horloge : <white>carte à zéro");
+        sidebar.update(lines);
+        for(Player p:Bukkit.getOnlinePlayers()) {
+            if(!sides.containsKey(p.getUniqueId()))continue;
+            Double best=bestJumps.get(p.getUniqueId());
+            p.setPlayerListName(Text.legacy("<gold>"+p.getName()));
+            p.setPlayerListHeaderFooter(Text.mm("\n<red><bold>ENTRAÎNEMENT TNT</bold></red> <dark_gray>•</dark_gray> <white>"+map.name+"</white>\n"),
+                Text.mm("\n<gray>Record :</gray> <yellow>"+(best==null?"—":blocks(best)+" blocs")+"</yellow>\n<gray>Ping :</gray> <white>"+RushPlugin.ping(p)+" ms</white>\n"));
+        }
+    }
     private void hud() {
         if(sidebar==null)return;
+        if(training){trainingHud();return;}
         List<String> lines=new ArrayList<>();
         if(rounds())lines.add("<gray>Manche : <white>"+round+"/"+bestOf+"</white> <gray>(<light_purple>"+roundWins[1]+"</light_purple> - <gold>"+roundWins[0]+"</gold>)");
         if(state.equals("running"))lines.add("<gray>Temps : <white>"+Text.clock(elapsed));
@@ -316,8 +368,70 @@ final class Arena implements Listener {
         ((CraftPlayer)p).getHandle().setAbsorptionHearts(0);
         p.setMaxHealth(maxHealth[side(p)]);p.setHealth(maxHealth[side(p)]);p.setFireTicks(0);p.setFallDistance(0);plugin.combat(p);
         pearls.remove(p.getUniqueId());
+        if(training)trainingKit(p);
         protectedUntil.put(p.getUniqueId(),System.currentTimeMillis()+plugin.items.seconds("spawn_protection_seconds")*1000L);
         plugin.event("player_equipped",RushPlugin.fields("player",p.getUniqueId().toString(),"side",side(p)),true);
+    }
+    /** Training kit on top of the starter one (same armor, so the same jumps): TNT, lighter, blocks and the tools. */
+    private void trainingKit(Player p) {
+        ItemStack pickaxe=p.getInventory().getItem(0);
+        if(pickaxe!=null&&pickaxe.getType()==Material.STONE_PICKAXE){ItemMeta meta=pickaxe.getItemMeta();meta.spigot().setUnbreakable(true);pickaxe.setItemMeta(meta);pickaxe.setDurability((short)0);}
+        p.getInventory().setItem(1,RushItems.named(new ItemStack(Material.SANDSTONE,TRAINING_STACK,(short)2)));
+        p.getInventory().setItem(2,RushItems.named(new ItemStack(Material.TNT,TRAINING_STACK)));
+        ItemStack lighter=RushItems.named(new ItemStack(Material.FLINT_AND_STEEL));
+        ItemMeta meta=lighter.getItemMeta();meta.spigot().setUnbreakable(true);lighter.setItemMeta(meta);
+        p.getInventory().setItem(3,lighter);
+        p.getInventory().setItem(6,trainingTool(Material.FEATHER,"<aqua><bold>Retour au décollage</bold></aqua> <gray>(clic droit)","back"));
+        p.getInventory().setItem(7,trainingTool(Material.WATCH,"<yellow><bold>Remettre la carte à zéro</bold></yellow> <gray>(clic droit)","reset"));
+        p.getInventory().setItem(8,RushItems.leaveItem());
+        p.getInventory().setHeldItemSlot(2);
+    }
+    private static ItemStack trainingTool(Material material,String name,String action) {
+        ItemStack stack=new ItemStack(material);ItemMeta meta=stack.getItemMeta();meta.setDisplayName(Text.item(name));stack.setItemMeta(meta);
+        return RushItems.tag(RushItems.tag(stack,"training",action),"starter","1");  // Starter: never dropped.
+    }
+    /** Training: TNT and blocks back to a full stack (each second). */
+    private void refill(Player p) {
+        for(ItemStack stack:new ItemStack[]{new ItemStack(Material.TNT),new ItemStack(Material.SANDSTONE,1,(short)2)}) {
+            int missing=TRAINING_STACK-RushItems.amount(p,stack.getType());
+            if(missing>0){stack.setAmount(missing);p.getInventory().addItem(RushItems.named(stack));}
+        }
+    }
+    /** Training: the latest take-off, or the team spawn before any jump. */
+    private Location takeoff(Player p){Location at=takeoffs.get(p.getUniqueId());return at!=null?at.clone():spawn(side(p));}
+    /** Training: back to the latest take-off, standing still. */
+    private void back(Player p) {
+        flights.remove(p.getUniqueId());motions.remove(p.getUniqueId());
+        p.teleport(takeoff(p));p.setVelocity(new Vector());p.setFallDistance(0);
+    }
+    /** Training: placed blocks removed, mined ones put back, lit TNT gone, for everyone. */
+    private void resetMap(Player by) {
+        restoreBlocks();
+        for(TNTPrimed tnt:plugin.world.getEntitiesByClass(TNTPrimed.class))tnt.remove();
+        broadcast("<yellow>"+by.getName()+"</yellow> <gray>a remis la carte à zéro.</gray>");
+    }
+    /** Training: a TNT jump starts its measure, or boosts the one in flight. */
+    private void takeOff(Player p) {
+        Flight flight=flights.get(p.getUniqueId());
+        if(flight!=null){flight.boosts++;return;}
+        Location start=p.getLocation().clone();
+        flights.put(p.getUniqueId(),new Flight(start,now()));takeoffs.put(p.getUniqueId(),start);
+    }
+    /** Training: the measured jump ends on the first move on the ground, once the blast's velocity has reached the client. */
+    @SuppressWarnings("deprecation") // The client's on-ground flag: the landing as the player saw it.
+    private void fly(Player p,Location to) {
+        Flight flight=flights.get(p.getUniqueId());if(flight==null)return;
+        flight.top=Math.max(flight.top,to.getY());
+        int ticks=now()-flight.tick;
+        if(!p.isOnGround()||ticks<=echo(p)+3)return;
+        flights.remove(p.getUniqueId());
+        double distance=Math.hypot(to.getX()-flight.start.getX(),to.getZ()-flight.start.getZ());
+        Double best=bestJumps.get(p.getUniqueId());
+        boolean record=best==null||distance>best;
+        if(record)bestJumps.put(p.getUniqueId(),distance);
+        Text.chat(p,RushRules.jumpReport(distance,flight.top-flight.start.getY(),ticks,flight.boosts,record&&best!=null));
+        if(record&&best!=null)Text.sound(p,Sound.ENTITY_PLAYER_LEVELUP,1.4f);
+        plugin.event("training_jump",RushPlugin.fields("player",p.getUniqueId().toString(),"distance",distance,"height",flight.top-flight.start.getY(),"ticks",ticks,"boosts",flight.boosts),false);
     }
     boolean canShop(Player p) {
         if(!playing(p))return false;
@@ -362,8 +476,13 @@ final class Arena implements Listener {
         p.setScoreboard(board);teams[side].addEntry(p.getName());
         p.teleport(spawn(side));p.getInventory().clear();
         p.setGameMode(eliminated.contains(p.getUniqueId())?GameMode.SPECTATOR:GameMode.ADVENTURE);
-        Text.title(p,"<gold><bold>Rush "+mode,"<gray>Carte <white>"+map.name+"</white> • équipe "+Text.side(side),10,50,10);
-        Text.send(p,"<gray>Tu joues dans l’équipe</gray> "+Text.side(side)+"<gray>. Protège tes lits de départ et détruis les lits adverses et intermédiaires !</gray>");
+        if(training) {
+            Text.title(p,"<red><bold>Entraînement TNT","<gray>Carte <white>"+map.name,10,50,10);
+            Text.send(p,"<gray>Entraînement aux sauts TNT : TNT et blocs illimités, aucun dégât, rien de classé. Le lit de ta barre te ramène au lobby.</gray>");
+        } else {
+            Text.title(p,"<gold><bold>Rush "+mode,"<gray>Carte <white>"+map.name+"</white> • équipe "+Text.side(side),10,50,10);
+            Text.send(p,"<gray>Tu joues dans l’équipe</gray> "+Text.side(side)+"<gray>. Protège tes lits de départ et détruis les lits adverses et intermédiaires !</gray>");
+        }
         if(state.equals("running")&&!eliminated.contains(p.getUniqueId())){p.setGameMode(GameMode.SURVIVAL);equip(p);}
         if(state.equals("finished"))afterGame(p);
         hud();
@@ -371,10 +490,13 @@ final class Arena implements Listener {
     /** Between the first start and the end, leaving is a forfeit (also between rounds). */
     private boolean inMatch(){return state.equals("running")||state.equals("round_end")||(state.equals("countdown")&&round>1);}
     @EventHandler public void quit(PlayerQuitEvent e){motions.remove(e.getPlayer().getUniqueId());knocks.remove(e.getPlayer().getUniqueId());
+        flights.remove(e.getPlayer().getUniqueId());
+        // Training ends once nobody is left: on the next tick, when the player is gone.
+        if(training){Bukkit.getScheduler().runTask(plugin,()->{if(!state.equals("finished")&&sides.keySet().stream().noneMatch(id->Bukkit.getPlayer(id)!=null))abort("training_left");});return;}
         if(inMatch()&&sides.containsKey(e.getPlayer().getUniqueId())&&!eliminated.contains(e.getPlayer().getUniqueId())){
             broadcast(colored(e.getPlayer().getUniqueId())+" <gray>a quitté la partie</gray> <dark_red>(abandon)</dark_red>");forfeit(e.getPlayer());}}
     void forfeit(Player p) {
-        if(!inMatch())return;
+        if(!inMatch()||training)return;
         forfeited.add(p.getUniqueId());
         if(eliminated.add(p.getUniqueId())){plugin.event("player_forfeit",RushPlugin.fields("player",p.getUniqueId().toString()),false);checkWin();}
     }
@@ -385,6 +507,14 @@ final class Arena implements Listener {
             Location from=e.getFrom(),to=e.getTo();
             if(from.getX()!=to.getX()||from.getY()!=to.getY()||from.getZ()!=to.getZ())e.setTo(from.clone().setDirection(to.getDirection()));
         } else if(state.equals("finished")&&e.getTo().getY()<Math.min(map.voidY,0)){e.setTo(spawn(sides.get(p.getUniqueId())));
+        } else if(training&&playing(p)) {
+            // Below the lowest buildable block nothing can save a jump: straight back to its take-off.
+            if(e.getTo().getY()<map.minY-TRAINING_VOID_MARGIN){
+                flights.remove(p.getUniqueId());motions.remove(p.getUniqueId());
+                e.setTo(takeoff(p));p.setFallDistance(0);
+                Bukkit.getScheduler().runTask(plugin,()->p.setVelocity(new Vector()));
+                Text.actionBar(p,"<gray>Raté : retour au décollage");
+            } else fly(p,e.getTo());
         // Not once dead: a dead player still sends moves until its respawn, and each setHealth(0) is another death.
         } else if(playing(p)&&!p.isDead()&&e.getTo().getY()<Math.min(map.voidY,0)){fellInVoid.add(p.getUniqueId());p.setHealth(0);}
     }
@@ -402,6 +532,12 @@ final class Arena implements Listener {
         Player p=e.getPlayer();
         if(plugin.moderation.isFrozen(p))return;
         if(plugin.items.id(e.getItem()).equals("fall_shield")){e.setUseItemInHand(Event.Result.DENY);return;}
+        String tool=RushItems.tag(e.getItem(),"training");
+        if(tool!=null){
+            e.setCancelled(true);
+            if(training&&playing(p)&&e.getAction()!=Action.PHYSICAL){if(tool.equals("back"))back(p);else resetMap(p);}
+            return;
+        }
         String endAction=RushItems.endAction(e.getItem());
         if(endAction!=null){e.setCancelled(true);if(e.getAction()!=Action.PHYSICAL)p.performCommand("rush "+endAction);return;}
         boolean right=e.getAction()==Action.RIGHT_CLICK_AIR||e.getAction()==Action.RIGHT_CLICK_BLOCK;
@@ -559,7 +695,7 @@ final class Arena implements Listener {
         TNTPrimed tnt=e.getEntity() instanceof TNTPrimed?(TNTPrimed)e.getEntity():null;
         if(tnt!=null)
             plugin.event("tnt_explode",RushPlugin.fields("at",key(e.getLocation().getBlock()),"source",tnt.getSource()==null?"":tnt.getSource().getUniqueId().toString(),"beds",hit.stream().map(b->b.node.id).collect(Collectors.toList())),true);
-        if(state.equals("running")&&tnt!=null&&tnt.getSource() instanceof Player&&sides.containsKey(tnt.getSource().getUniqueId()))
+        if(state.equals("running")&&!training&&tnt!=null&&tnt.getSource() instanceof Player&&sides.containsKey(tnt.getSource().getUniqueId()))
             for(BedState b:hit)hitBed(b,(Player)tnt.getSource());
         // TNT breaks player blocks and the map's fences (restored with the other mined blocks).
         e.blockList().removeIf(b->{
@@ -591,6 +727,7 @@ final class Arena implements Listener {
             knocks.remove(p.getUniqueId());
             p.setVelocity(new Vector(velocity.x(),velocity.y(),velocity.z()));
             motions.put(p.getUniqueId(),new Motion(velocity,now(),true));
+            if(jump&&training)takeOff(p);
             if(jump){p.setFallDistance(0);plugin.event("tnt_launch",RushPlugin.fields("player",p.getUniqueId().toString(),"velocity",Arrays.asList(velocity.x(),velocity.y(),velocity.z())),true);}
         }
     }
@@ -650,7 +787,8 @@ final class Arena implements Listener {
         }
         if(!(e.getEntity() instanceof Player))return;
         Player p=(Player)e.getEntity();
-        if(!playing(p)||shielded(p)||sweep(e)){e.setCancelled(true);return;}
+        // Training: no damage at all. The TNT jump does not need it: launch() sets the velocity itself.
+        if(training||!playing(p)||shielded(p)||sweep(e)){e.setCancelled(true);return;}
         if(e.getCause()==EntityDamageEvent.DamageCause.FIRE||e.getCause()==EntityDamageEvent.DamageCause.FIRE_TICK||e.getCause()==EntityDamageEvent.DamageCause.LAVA){e.setCancelled(true);p.setFireTicks(0);return;}
         if(e.getCause()==EntityDamageEvent.DamageCause.FALL){
             if(!plugin.items.enabled("fall_damage"))e.setCancelled(true);
@@ -807,7 +945,7 @@ final class Arena implements Listener {
     }
     /** A team loses the round once it has no active bed and no player left standing (or no member at all). */
     private void checkWin() {
-        if(!state.equals("running"))return;
+        if(!state.equals("running")||training)return;
         boolean[] lost=new boolean[2];
         for(int side=0;side<2;side++){int team=side;
             boolean members=sides.entrySet().stream().anyMatch(e->e.getValue()==team&&member(e.getKey()));
@@ -826,13 +964,18 @@ final class Arena implements Listener {
     }
     /** A best of 1 is a plain game: no round number, score or round events anywhere. */
     private boolean rounds(){return bestOf>1;}
-    /** Back to the initial map: placed blocks, loose entities, beds, health, inventories and timers. */
-    private void resetRound() {
-        round++;
+    /** Placed blocks removed, mined map blocks put back. */
+    @SuppressWarnings("deprecation")
+    private void restoreBlocks() {
         for(String k:placed)block(k).setType(Material.AIR,false);
         placed.clear();
         for(Map.Entry<String,int[]> entry:mined.entrySet())block(entry.getKey()).setTypeIdAndData(entry.getValue()[0],(byte)entry.getValue()[1],false);
         mined.clear();
+    }
+    /** Back to the initial map: placed blocks, loose entities, beds, health, inventories and timers. */
+    private void resetRound() {
+        round++;
+        restoreBlocks();
         for(UUID id:new ArrayList<>(respawning)){Player p=Bukkit.getPlayer(id);if(p!=null)reveal(p);}
         for(Entity entity:plugin.world.getEntities())
             if(entity instanceof Item||entity instanceof TNTPrimed||entity instanceof Projectile||entity instanceof FallingBlock)entity.remove();

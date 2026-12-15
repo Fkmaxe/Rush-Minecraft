@@ -111,7 +111,8 @@ motd=Rush {name}
                        diagnostic=self.settings['diagnostic'],
                        match=match if match and not match.get('editor') else None,
                        editor={'map': match['editor'], 'owner': match['owner'], 'position': match.get('position')} if match and match.get('editor') else None,
-                       pvp=self.settings['pvp'][match['mode'] if match and 'mode' in match else '1v1'],
+                       # Training jumps exactly like a 1v1 game.
+                       pvp=self.settings['pvp'].get(match['mode'] if match and 'mode' in match else '1v1', self.settings['pvp']['1v1']),
                        gameplay=self.settings.get('gameplay', {}), shop=self.settings.get('shop'))
         cfg = folder / 'plugins' / 'Rush' / 'instance.json'
         cfg.write_text(json.dumps(payload, indent=2))
