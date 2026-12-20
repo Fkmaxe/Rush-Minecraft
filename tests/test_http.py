@@ -34,6 +34,15 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(400,self.request('/command',[])[0])
         self.assertEqual(404,self.request('/deploy-test')[0])
         self.assertEqual(404,self.request('/missing',{})[0])
+    def test_anticheat_alert_route(self):
+        import uuid
+        player=str(uuid.uuid4())
+        status,result=self.request('/cheat',{'instance':'rush-1','player':player,'check':'fly','detail':'2 s en l’air'})
+        self.assertEqual((200,True),(status,result['ok']))
+        self.assertEqual(400,self.request('/cheat',{'instance':'rush-1','player':player,'check':'wallhack'})[0])
+        self.assertEqual(400,self.request('/cheat',{'instance':'rush-1','player':'x','check':'fly'})[0])
+        self.assertEqual(400,self.request('/cheat',{'instance':'rush-1','check':'fly'})[0])
+        self.assertEqual(401,self.request('/cheat',{'instance':'rush-1','player':player,'check':'fly'},token='wrong')[0])
     def test_real_deployment_api_and_abort(self):
         status,result=self.request('/deploy-test',{'mode':'4v4'})
         self.assertEqual(200,status);mid=result['match']

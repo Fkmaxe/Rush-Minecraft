@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import time
+import uuid
 from datetime import datetime
 
 from .core import RuleError, button
@@ -16,6 +17,12 @@ ACTIONS = {'spec', 'vanish', 'freeze', 'kick', 'ban', 'unban', 'mute', 'unmute',
 MODERATOR_MAX_BAN = 7 * 86400
 REPORT_COOLDOWN = 60
 CONSOLE = 'CONSOLE'
+# Anti-cheat alerts from the game servers: what each check means to the staff. Never a sanction by itself.
+ANTICHEAT = 'Anti-triche'
+CHEAT_COOLDOWN = 60
+CHEATS = {'blocks': 'poses ou casses impossibles', 'reach': 'portée des coups', 'knockback': 'recul ignoré (anti-KB)',
+          'noswing': 'coups sans mouvement du bras', 'cps': 'clics par seconde', 'aim': 'pont sans viser (scaffold)',
+          'fly': 'vol'}
 
 
 def esc(text, limit=200):
@@ -69,6 +76,7 @@ class Moderation:
         self.spectators = {}
         self.kicks = {}
         self.last_report = {}
+        self.last_cheat = {}
 
     # ------------------------------------------------------------- helpers
     def is_staff(self, p):
@@ -318,6 +326,31 @@ class Moderation:
         self.core.log('report', reporter=p, player=target, reason=reason)
         staff = len(self.staff_online())
         return self.core.message(f"<green>Signalement envoyé.</green> <gray>{staff} membre(s) du staff en ligne.</gray>")
+
+    def cheat(self, instance, player, check, detail=''):
+        """An alert from a game server's anti-cheat: shown to the staff online, kept with the reports and in the game's
+        history. It sanctions nobody: the staff watches (Spec) and decides."""
+        if check not in CHEATS:
+            raise RuleError("Contrôle anti-triche inconnu")
+        player = str(uuid.UUID(str(player)))
+        with self.core.lock:
+            now = time.time()
+            if now - self.last_cheat.get((player, check), 0) < CHEAT_COOLDOWN:
+                return {'ok': True, 'notified': 0}
+            self.last_cheat[(player, check)] = now
+            reason = f"{CHEATS[check]} : {' '.join(str(detail).split())[:160]}"
+            with self.core.db:
+                self.core.db.execute("INSERT INTO reports(reporter,target,reason,created) VALUES(?,?,?,?)", (ANTICHEAT, player, reason, now))
+            name = self.core.name(player)
+            where = self.core.routes.get(player, str(instance))
+            self.notify_staff(f"<red>Anti-triche</red> <yellow>{name}</yellow> <dark_gray>({esc(where, 40)})</dark_gray> <dark_gray>:</dark_gray> "
+                              f"<white>{esc(reason)}</white> "
+                              + button('Spec', f'/spec {name}', 'aqua', 'Rejoindre sa partie') + ' '
+                              + button('Freeze', f'/freeze {name}', 'blue', 'Geler le joueur') + ' '
+                              + button('Historique', f'/history {name}', 'gray', 'Sanctions'))
+            self.core.record_note(player, 'alerte_anticheat', controle=check, detail=reason)
+            self.core.log('cheat_alert', player=player, check=check, detail=reason, instance=str(instance))
+            return {'ok': True, 'notified': len(self.staff_online())}
 
     def overview(self):
         core = self.core

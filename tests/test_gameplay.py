@@ -25,6 +25,13 @@ class GameplayTests(unittest.TestCase):
             subprocess.run(['javac','-d',out,str(ROOT/'plugins/paper/src/main/java/fr/rush/paper/TntPhysics.java'),str(ROOT/'tests/java/TntPhysicsCheck.java')],check=True,capture_output=True)
             subprocess.run(['java','-cp',out,'fr.rush.paper.TntPhysicsCheck'],check=True,capture_output=True)
 
+    def test_anticheat_rules(self):
+        # Reach, faces, lines of sight, aim, knockback, windows, and the cost of a check (in cells looked at).
+        with tempfile.TemporaryDirectory() as out:
+            subprocess.run(['javac','-d',out,str(ROOT/'plugins/paper/src/main/java/fr/rush/paper/CheatRules.java'),str(ROOT/'tests/java/CheatRulesCheck.java')],check=True,capture_output=True)
+            result=subprocess.run(['java','-cp',out,'fr.rush.paper.CheatRulesCheck'],capture_output=True,text=True)
+            self.assertEqual(0,result.returncode,result.stderr+result.stdout)
+
     def test_typed_generators_merge_into_one_per_island(self):
         # Before the single generator kind: four typed generators per base, two at the mid.
         with tempfile.TemporaryDirectory() as out:

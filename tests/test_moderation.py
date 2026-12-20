@@ -88,6 +88,24 @@ class ModerationTest(unittest.TestCase):
         with self.assertRaises(RuleError): self.cmd(1, 'report', 'Player3', 'spam')
         self.assertEqual('Player2', self.cmd(0, 'staff')['reports'][0]['target'])
 
+    def test_anticheat_alert_reaches_staff_once_a_minute_and_sanctions_nobody(self):
+        result = self.mod.cheat('rush-1', self.ids[2], 'knockback', '5 coups reçus en l’air <b>sans</b> recul')
+        self.assertEqual(2, result['notified'])  # The moderator and the admin.
+        note = next(n for n in self.inbox(0) if 'Anti-triche' in n)
+        self.assertIn('Player2', note); self.assertIn('/spec Player2', note); self.assertIn('/freeze Player2', note)
+        self.assertIn('recul ignoré', note); self.assertIn('\\<b>', note)  # Escaped, never markup.
+        self.assertFalse(any('Anti-triche' in n for n in self.inbox(1)))  # Players never see it.
+        # Once a minute per player and check; another check still gets through.
+        self.assertEqual(0, self.mod.cheat('rush-1', self.ids[2], 'knockback', 'encore')['notified'])
+        self.assertEqual(2, self.mod.cheat('rush-1', self.ids[2], 'reach', '4 coups à plus de 3.3 blocs')['notified'])
+        reports = self.cmd(0, 'staff')['reports']
+        self.assertEqual(['Anti-triche', 'Anti-triche'], [r['reporter'] for r in reports[:2]])
+        self.assertEqual('Player2', reports[0]['target'])
+        self.assertIsNone(self.mod.active(self.ids[2], 'ban')); self.assertIsNone(self.mod.active(self.ids[2], 'mute'))
+        self.assertNotIn(self.ids[2], self.mod.state(self.ids)['frozen'])
+        with self.assertRaises(RuleError): self.mod.cheat('rush-1', self.ids[2], 'aimbot', 'x')
+        with self.assertRaises(ValueError): self.mod.cheat('rush-1', 'not-a-uuid', 'fly', 'x')
+
     def test_staff_chat_and_history(self):
         self.cmd(0, 'sc', 'salut', 'équipe')
         self.assertTrue(any('salut équipe' in n for n in self.inbox(4)))

@@ -12,6 +12,14 @@
   "java_legacy": "artifacts/jre8/bin/java",
   "diagnostic": false,
   "eula": false,
+  "anticheat": {
+    "enabled": true,
+    "alerts": true,
+    "block_reach": 5.0,
+    "hit_reach": 3.3,
+    "knockback_share": 0.6,
+    "cps_alert": 30
+  },
   "pvp": {
     "1v1": {
       "attack_speed": 1024,

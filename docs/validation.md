@@ -2,6 +2,40 @@
 
 La référence actuelle est [rush-rules.md](rush-rules.md). Les comptes rendus plus anciens ci-dessous décrivent les profils testés à leur date, dont certaines règles ont depuis été remplacées.
 
+## Anti-triche — 20 décembre 2026
+
+Il agit en deux temps, sans sanction automatique (README, section « Anti-triche ») :
+- refus silencieux des poses, casses et allumages de TNT qu’aucun client ne peut faire : hors de portée (plus de 5 blocs des yeux), à travers un bloc opaque ou sur une face cachée ;
+- mesures et alertes au staff : anti-KB, portée des coups, coups sans bras, CPS, pont sans viser, vol et refus répétés. Une alerte suit le chemin d’un `/report` (route `POST /cheat`, table `reports`, notes du joueur), au plus une par minute pour un même joueur et un même contrôle.
+
+Code local uniquement : ni la VM ni le réseau local habituel n’ont été touchés.
+
+Vérifié :
+- `python3 -m unittest discover -s tests` : 82 tests OK. Nouveaux tests :
+  - règles géométriques (`tests/java/CheatRulesCheck.java`) ;
+  - une alerte au plus par minute, sans sanction (`test_moderation.py`) ;
+  - route `/cheat` : 200, 400 pour un contrôle inconnu, un UUID invalide ou un joueur manquant, 401 sans le jeton de l’instance (`test_http.py`).
+- La marche des lignes de vue, avec son raccourci, donne exactement le même résultat qu’un calcul de référence, sur 20 000 segments aléatoires dans un monde plein à 40 %.
+- Coût : 20 000 contrôles dans un monde plein à 30 %, avec 15 positions d’yeux :
+  - 18,8 µs en moyenne. Le pire cas mesuré, 1,7 ms, vient de la compilation JIT ;
+  - cases examinées : 613 en moyenne, 4 328 au 99e centile, 7 804 au pire.
+- `scripts/smoke_legacy.py` (réseau isolé, deux clients 1.9.4) : **PASS** à toutes les étapes. Dans la nouvelle étape :
+  - acceptés : une pose légitime et un pont de 10 blocs posés en regardant le ciel ;
+  - refusés : une pose à 5,5 blocs, une pose sous la plateforme vue d’en haut, une pose et une casse de TNT derrière un mur ;
+  - plus grand déplacement en un tick dans le sens du recul : 1,7 à 1,9 fois la vitesse du recul pour le client qui le suit, 0,007 à 0,02 pour celui qui l’ignore (seuil 0,6) ;
+  - coups portés à 4,5 blocs : mesurés à 4,1 blocs des yeux à la hitbox (seuil 3,3) ;
+  - les 7 alertes ont visé le compte tricheur, sont arrivées dans le chat du modérateur et sont enregistrées dans `reports`. Le compte qui joue normalement n’a eu ni refus ni alerte ;
+  - plus tard dans la partie, la TNT allumée au lit adverse, les poses et les coups sont passés sans autre refus ;
+  - coût sur la partie (118 s, 2 joueurs) : 80 ms de CPU au total, 1,3 ms pour le pire appel.
+
+Constaté : CraftBukkit 1.9.4 ignore déjà, sans aucun événement, une pose dont le coin du bloc est à plus de 6 blocs des yeux. Le premier essai du smoke test visait un coin à 6,1 blocs : rien n’est arrivé au plugin. Le scénario vise maintenant un bloc à 5,5 blocs.
+
+Limites :
+- les bots n’ont pas de physique. Le comportement de vrais clients (1.9 à 1.21, ping variable, pont rapide accroupi) reste à observer en partie, avec `anticheat_summary` et `scripts/analyze_logs.py` ;
+- ni la vitesse de déplacement ni le timer ne sont contrôlés ;
+- les seuils sont provisoires. Un drag click dépasse le seuil de 30 CPS ; ce n’est qu’une alerte ;
+- non déployé sur la VM.
+
 ## La 1.9.4 devient le réseau principal de la VM — 14 décembre 2026, 23 h 36
 
 Elle a repris la place de l’ancien réseau :

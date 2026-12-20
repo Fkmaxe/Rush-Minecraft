@@ -132,6 +132,53 @@ Rôles centralisés : `player`, `moderator`, `admin`. L’attribution initiale s
 
 Seul un administrateur peut sanctionner un membre du staff. Les sanctions et signalements sont en base (`sanctions`, `reports`) et dans `runtime/events.jsonl`. Le texte saisi par les joueurs ne peut pas injecter de mise en forme ni de boutons. En mode hors ligne, les outils en jeu sont désactivés et la console reste disponible : `rush mod ban <pseudo> 7d triche`, `rush mod unban|kick|mute|unmute|warn|history <pseudo> …`.
 
+### Anti-triche
+
+Il agit en deux temps et ne sanctionne jamais seul : un ban reste une décision du staff.
+
+**1. Refus silencieux de l’impossible.** Une pose, une casse ou un allumage de TNT est annulé sans message quand aucun client n’aurait pu le faire :
+- bloc à plus de **5 blocs** des yeux (`block_reach`) : un client vanilla atteint 4,5 blocs, la marge couvre la latence ;
+- bloc caché derrière un bloc opaque ;
+- pose contre une face d’un bloc plein tournée à l’opposé du joueur, par exemple sous un bloc vu d’en haut.
+
+Pour ne jamais refuser un joueur légitime, le contrôle essaie :
+- sa position actuelle et celles des 3 derniers ticks ;
+- les hauteurs d’yeux debout, accroupi (1.9 à 1.13, puis 1.14 et plus) et à la nage ;
+- toute la surface de la face visée.
+
+Un bloc qui vient de changer (posé, cassé, explosé, tombé ou remis en place) n’arrête aucune ligne de vue pendant 2 s : le client ne l’affiche peut-être pas encore. Le serveur renvoie au client le bloc refusé, sans laisser de bloc fantôme. CraftBukkit 1.9.4 ignore déjà, sans aucun événement, une pose dont le coin du bloc est à plus de 6 blocs des yeux.
+
+**2. Mesures et alertes au staff.** Le reste est mesuré pendant la partie :
+
+| Contrôle | Alerte quand… |
+|---|---|
+| `blocks` | 3 poses ou casses refusées en 30 s |
+| `knockback` (anti-KB) | au moins 6 coups reçus en l’air ont été jugés, et les deux tiers des 10 derniers montrent moins de 60 % du recul (`knockback_share`). Seuls comptent les coups encaissés sans sol, toile, eau ni échelle pendant tout le recul : au sol, sauter ou avancer en annule légitimement l’essentiel |
+| `reach` | 3 coups sur les 15 derniers portés à plus de 3,3 blocs (`hit_reach`), des yeux à la hitbox, en tenant compte du ping de l’attaquant |
+| `noswing` | 3 coups sur les 15 derniers sans mouvement du bras |
+| `cps` | au moins 30 clics dans le vide par seconde (`cps_alert`, 0 pour couper) pendant 2 s |
+| `aim` (pont assisté) | à partir de 10 blocs posés, 40 % des 20 derniers posés sans regarder la face visée |
+| `fly` | 2 s en l’air sans tomber, en se déplaçant, sans saut TNT, coup reçu, téléportation ni échelle |
+
+Une alerte s’affiche au staff connecté comme un `/report` signé « Anti-triche », avec les boutons [Spec] [Freeze] [Historique]. Elle est enregistrée dans `reports` et dans les notes du joueur (`alerte_anticheat`), au plus une fois par minute pour un même joueur et un même contrôle. Le joueur ne voit rien, et l’entraînement TNT n’envoie aucune alerte. Le plugin de partie transmet l’alerte à l’API (`POST /cheat`, avec le jeton de l’instance), y compris en mode hors ligne.
+
+Coût pour le serveur :
+- une tâche par tick enregistre la position de chaque joueur ;
+- les lignes de vue ne sont tracées qu’au moment d’un clic, une ou deux pour un clic légitime ;
+- le travail par joueur est plafonné à 40 000 cases examinées, rechargées de 2 000 par tick. Au-delà, une rafale de clics impossibles est refusée sans calcul ;
+- le test de coût (`tests/java/CheatRulesCheck.java`, 20 000 contrôles dans un monde plein à 30 %) mesure 19 µs en moyenne.
+
+Le journal de la partie (`runtime/servers/<id>/plugins/Rush/events-*.jsonl`) reçoit `cheat_refused` et `cheat_alert`. En fin de partie s’y ajoutent :
+- `anticheat_summary`, un par joueur : refus, portée maximale, part du recul encaissé, CPS, visée et vols ;
+- `anticheat_cost` : temps CPU total et pire appel.
+
+Avec `--diagnostic`, `knockback_judged` détaille aussi chaque recul. `python3 scripts/analyze_logs.py runtime` cumule ces chiffres par joueur. Ils servent à régler les seuils du bloc `anticheat` de `config/settings.json` : `enabled`, `alerts`, `block_reach`, `hit_reach`, `knockback_share`, `cps_alert`.
+
+Limites :
+- ni la vitesse de déplacement ni le timer ne sont contrôlés ;
+- un clic papillon ou un drag click peut dépasser 30 CPS sans triche : ce n’est qu’une alerte, et le seuil est réglable ;
+- les seuils sont provisoires, à confirmer sur de vraies parties.
+
 ### Historique des parties
 
 Chaque partie a son fichier JSON lisible dans `runtime/history/<année-mois>/<id>.json` : mode, carte, classée ou non, statut (`en_cours`, `terminee`, `annulee` avec sa raison), début, fin, durée, vainqueur, et pour chaque joueur kills, morts, lits et **Elo avant, après et variation**. Le fichier contient aussi la `chronologie` (début, morts avec le tueur, chute dans le vide et élimination, lits détruits, abandons, mort subite, fin), relevée dans le journal du serveur de jeu à son arrêt. La section `moderation` liste, avec heure et auteur, les actions du staff pendant la partie : spectateurs, **freeze et dégel**, avertissements, mutes, kicks, bans et déconnexions pendant un freeze.
@@ -231,6 +278,11 @@ python3 scripts/smoke_network.py
 - un achat chez un marchand 1.9, qui ne donne pas d’expérience ;
 - les commandes console 1.9 de `tests_gameplay.py` ;
 - le rayon de fusion des objets au sol : deux tas à 2 blocs d’écart, comme deux générateurs, restent séparés ;
+- l’anti-triche, en deux temps :
+  - acceptés : une pose légitime et un pont de 10 blocs ;
+  - refusés : une pose hors de portée, une pose sur une face cachée, une pose et une casse à travers un mur ;
+  - alertes reçues par un modérateur : anti-KB (comparé à un recul suivi normalement), portée, coups sans bras, CPS, pont sans viser et vol ;
+  - en fin de partie : aucun autre refus (TNT allumée au lit, blocs posés, coups) et coût des contrôles ;
 - la réapparition, un lit détruit à la TNT et la fin de partie, où les deux joueurs tiennent le lit « Retour au spawn », même celui tué par le dernier coup ;
 - l’éditeur, avec un monde 1.9 enregistré, puis `deploy-test`.
 

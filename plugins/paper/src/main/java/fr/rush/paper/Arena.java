@@ -98,6 +98,8 @@ final class Arena implements Listener {
     /** Each player's latest motion, from his moves or a blast: the server keeps no client velocity for a push to add to. */
     private final Map<UUID,Motion> motions=new HashMap<>();
     private final Map<UUID,Knock> knocks=new HashMap<>();
+    /** Refuses impossible clicks, watches the rest and alerts the staff. */
+    private final AntiCheat guard;
     private static final int VANILLA_FUSE=80;
     private final double[] maxHealth={20,20};
     private final int[] roundWins={0,0};
@@ -124,6 +126,7 @@ final class Arena implements Listener {
         for(int side=0;side<2;side++)for(JsonElement e:rosters.get(side).getAsJsonArray()) {
             UUID id=UUID.fromString(e.getAsString());sides.put(id,side);stats.put(id,new int[3]);
         }
+        guard=new AntiCheat(plugin,this);
     }
     private Location spawn(int side){return map.spawn(plugin.world,side);}
     private String key(Block b){return b.getX()+":"+b.getY()+":"+b.getZ();}
@@ -170,6 +173,7 @@ final class Arena implements Listener {
         Bukkit.getScheduler().runTaskTimer(plugin,this::generators,5,5);
         Bukkit.getScheduler().runTaskTimer(plugin,this::anchorNpcs,5,5);
         Bukkit.getScheduler().runTaskTimer(plugin,this::tntCountdowns,1,1);
+        Bukkit.getPluginManager().registerEvents(guard,plugin);guard.start();
         // A saved map carries its beds as blocks: report them so a broken map is visible in the logs,
         // then place each bed again.
         List<Boolean> bedBlocks=new ArrayList<>();
@@ -179,6 +183,7 @@ final class Arena implements Listener {
     }
     /** Removes this arena's villagers and labels before the final save. */
     void disable() {
+        guard.summary();
         for(Entity entity:npcHomes.keySet())entity.remove();
         for(ArmorStand label:tntLabels.values())label.remove();
         npcHomes.clear();tntLabels.clear();
@@ -550,7 +555,10 @@ final class Arena implements Listener {
         Block clicked=e.getClickedBlock();
         if(e.getAction()==Action.RIGHT_CLICK_BLOCK&&clicked!=null&&clicked.getType()==Material.TNT) {
             plugin.event("tnt_interact",RushPlugin.fields("player",p.getUniqueId().toString(),"item",held.name(),"block",key(clicked),"use_block",e.useInteractedBlock().name(),"playing",playing(p)),true);
-            if((held==Material.FLINT_AND_STEEL||held==Material.FIREBALL)&&!mayIgnite(p)){e.setCancelled(true);return;}
+            boolean lighter=held==Material.FLINT_AND_STEEL||held==Material.FIREBALL;
+            // Out of reach or behind a wall: refused without a word.
+            if(lighter&&playing(p)&&!guard.ignite(p,clicked,e.getBlockFace())){e.setCancelled(true);return;}
+            if(lighter&&!mayIgnite(p)){e.setCancelled(true);return;}
         }
         if(e.getAction()==Action.RIGHT_CLICK_BLOCK&&clicked!=null&&clicked.getType()==Material.BED_BLOCK){
             // The bed itself is never used. 1.9 then places the held block against it, once the item use is allowed.
@@ -589,9 +597,11 @@ final class Arena implements Listener {
         GameMap.Bed under=map.bedOf(b.getRelative(BlockFace.DOWN));
         if(under==null)under=map.bedOf(b.getRelative(BlockFace.DOWN,2));
         if(under!=null&&under.main()){e.setCancelled(true);Text.actionBar(p,"<red>Impossible de poser un bloc sur un lit de spawn");return;}
+        // Out of reach, behind a wall or against a face the player cannot see: refused without a word.
+        if(!e.isCancelled()&&!guard.place(p,e.getBlockAgainst(),b)){e.setCancelled(true);return;}
         placed.add(key(b));
     }
-    @EventHandler(priority=EventPriority.MONITOR) public void placeLog(BlockPlaceEvent e){plugin.event("block_place",RushPlugin.fields("player",e.getPlayer().getUniqueId().toString(),"block",key(e.getBlock()),"material",e.getBlock().getType().name(),"cancelled",e.isCancelled()),true);}
+    @EventHandler(priority=EventPriority.MONITOR) public void placeLog(BlockPlaceEvent e){plugin.event("block_place",RushPlugin.fields("player",e.getPlayer().getUniqueId().toString(),"block",key(e.getBlock()),"material",e.getBlock().getType().name(),"cancelled",e.isCancelled(),"reach",guard.lastReach(e.getPlayer())),true);}
     /** Map blocks players may mine: smooth sandstone, end stone and dark oak fences. */
     @SuppressWarnings("deprecation")
     private static boolean mineable(Block b) {
@@ -603,6 +613,7 @@ final class Arena implements Listener {
         Player p=e.getPlayer();Block b=e.getBlock();
         if(!playing(p)){e.setCancelled(true);return;}
         if(map.bedOf(b)!=null){e.setCancelled(true);Text.actionBar(p,"<yellow>Un lit ne se détruit qu’avec une TNT.");return;}
+        if(!e.isCancelled()&&!guard.dig(p,b)){e.setCancelled(true);return;}
         if(placed.remove(key(b)))return;
         if(mineable(b)){remember(b);return;}
         e.setCancelled(true);
@@ -863,15 +874,18 @@ final class Arena implements Listener {
         Vector velocity=delta.normalize().multiply(impulse.horizontal()).setY(impulse.vertical());
         if(sprint)attacker.setSprinting(false);
         knocks.put(victim.getUniqueId(),new Knock(velocity,now()));
+        // Only a real swing reaches: thorns hit back without one.
+        double reach=e.getCause()==EntityDamageEvent.DamageCause.ENTITY_ATTACK?guard.hit(attacker,victim):Double.NaN;
         plugin.event("pvp_hit",RushPlugin.fields("attacker",attacker.getUniqueId().toString(),"victim",victim.getUniqueId().toString(),
             "damage",e.getFinalDamage(),"armor",armor,"sprint",sprint,"distance",attacker.getLocation().distance(victim.getLocation()),"attacker_ping",RushPlugin.ping(attacker),"victim_ping",RushPlugin.ping(victim),
-            "velocity",Arrays.asList(velocity.getX(),velocity.getY(),velocity.getZ()),"hurt_ticks",victim.getMaximumNoDamageTicks()),true);
+            "velocity",Arrays.asList(velocity.getX(),velocity.getY(),velocity.getZ()),"hurt_ticks",victim.getMaximumNoDamageTicks(),"reach",Double.isFinite(reach)?Math.round(reach*1000)/1000.0:null),true);
     }
     /** The hit's velocity packet carries the legacy knockback computed in hit() instead of the vanilla one. */
     @EventHandler(priority=EventPriority.HIGHEST) public void velocity(PlayerVelocityEvent e) {
         Knock knock=knocks.remove(e.getPlayer().getUniqueId());
         if(knock==null||knock.tick!=now()||!playing(e.getPlayer())||e.getPlayer().isDead())return;
         e.setCancelled(false);e.setVelocity(knock.velocity.clone());
+        guard.knock(e.getPlayer(),knock.velocity); // Its moves must now show it.
     }
 
     // ------------------------------------------------------------------ death & respawn
@@ -969,7 +983,11 @@ final class Arena implements Listener {
     private void restoreBlocks() {
         for(String k:placed)block(k).setType(Material.AIR,false);
         placed.clear();
-        for(Map.Entry<String,int[]> entry:mined.entrySet())block(entry.getKey()).setTypeIdAndData(entry.getValue()[0],(byte)entry.getValue()[1],false);
+        for(Map.Entry<String,int[]> entry:mined.entrySet()) {
+            Block b=block(entry.getKey());
+            b.setTypeIdAndData(entry.getValue()[0],(byte)entry.getValue()[1],false);
+            guard.changed(b); // Clients still show the hole for a moment.
+        }
         mined.clear();
     }
     /** Back to the initial map: placed blocks, loose entities, beds, health, inventories and timers. */
@@ -1009,6 +1027,7 @@ final class Arena implements Listener {
             else{Text.title(p,"<red><bold>DÉFAITE","<gray>Ce sera pour la prochaine",5,70,15);Text.sound(p,Sound.ENTITY_VILLAGER_NO,0.8f);}
         }
         plugin.event("game_finished",RushPlugin.fields("winner",winner,"seconds",elapsed,"rounds",Arrays.asList(roundWins[0],roundWins[1])),false);
+        guard.summary();
         Bukkit.getScheduler().runTaskLater(plugin,this::submit,60);
     }
     /** After the result: free flight, no PvP (damage needs playing()), an empty inventory and the item back to the spawn. */
@@ -1021,7 +1040,7 @@ final class Arena implements Listener {
         p.setAllowFlight(true);p.setFlying(!p.isOnGround());
         plugin.resync(p); // No respawn here to resend the inventory: clear any ghost item left on the client.
     }
-    private void abort(String reason){state="finished";abortReason=reason;
+    private void abort(String reason){state="finished";abortReason=reason;guard.summary();
         if(reason.startsWith("draw"))for(Player p:Bukkit.getOnlinePlayers())Text.title(p,"<yellow><bold>MATCH NUL","<gray>Aucun point attribué",5,60,10);
         submit();}
     private void submit() {

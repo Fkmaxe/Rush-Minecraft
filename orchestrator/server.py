@@ -74,6 +74,8 @@ def serve(core, settings, token):
                     result = core.moderation.login(body['id'], body['name'])
                 elif self.path == '/admission' and post:
                     result = core.moderation.admission(body['instance'], body['player'])
+                elif self.path == '/cheat' and post:
+                    result = core.moderation.cheat(body['instance'], body['player'], body['check'], body.get('detail', ''))
                 elif self.path == '/moderation' and post:
                     if not isinstance(body.get('players'), list):
                         raise RuleError('Liste de joueurs requise')

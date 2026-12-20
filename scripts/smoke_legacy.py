@@ -298,8 +298,25 @@ class Bot:
     def say(self, message):
         self.send(0x02, string(message))
 
-    def attack(self, eid):
+    def attack(self, eid, swing=True):
         self.send(0x0A, varint(eid) + varint(1))
+        if swing:  # As a 1.9 client does, right after the attack.
+            self.swing()
+
+    def swing(self):
+        self.send(0x1A, varint(0))  # Animation, main hand.
+
+    def move(self, x, y, z, on_ground=False):
+        self.pos = (x, y, z) + tuple(self.pos[3:])
+        self.send(0x0C, struct.pack('>ddd?', x, y, z, on_ground))
+
+    def look(self, yaw, pitch):
+        self.pos = tuple(self.pos[:3]) + (yaw, pitch)
+        self.send(0x0E, struct.pack('>ff?', yaw, pitch, False))
+
+    def look_at(self, x, y, z, eye=1.62):
+        dx, dy, dz = x - self.pos[0], y - (self.pos[1] + eye), z - self.pos[2]
+        self.look(math.degrees(math.atan2(-dx, dz)), math.degrees(-math.atan2(dy, math.hypot(dx, dz))))
 
     def interact(self, eid):
         self.send(0x0A, varint(eid) + varint(0) + varint(0))
@@ -313,9 +330,10 @@ class Bot:
         self.send(0x17, struct.pack('>h', slot))  # Held item change: hotbar slot 0-8.
         self.held = slot
 
-    def use_on_block(self, x, y, z):
-        # Player block placement, top face, main hand; 1.9 sends the cursor as bytes (sixteenths of a block).
-        self.send(0x1C, position(x, y, z) + varint(1) + varint(0) + bytes([8, 16, 8]))
+    def use_on_block(self, x, y, z, face=1):
+        # Player block placement, main hand, on a face (0 bottom, 1 top, 2-5 sides); 1.9 sends the cursor as bytes
+        # (sixteenths of a block).
+        self.send(0x1C, position(x, y, z) + varint(face) + varint(0) + bytes([8, {0: 0, 1: 16}.get(face, 8), 8]))
 
     def click(self, wid, slot):
         self.send(0x07, bytes([wid]) + struct.pack('>hbh', slot, 0, 1) + varint(0) + struct.pack('>h', -1))
@@ -461,6 +479,7 @@ def main():
         side = next(i for i, t in enumerate(match['teams']) if a_uid in t)
         time.sleep(3)
         a_spawn = a.pos[:3]  # A's base: the shop only serves a player near his own spawn.
+        b_spawn = b.pos[:3]
 
         def console_says(command, timeout=5):
             """Runs a console command and returns the server's answer (the console.log lines it added)."""
@@ -597,6 +616,162 @@ def main():
         console_says('kill @e[type=Item,tag=slime]')
         assert piles == 2, ('slime ball piles: 2 expected, from 2 balls at one spot and 1 two blocks away', answer)
         ok('item merge radius of the 1.21 servers', f'3 slime balls, 2 at {here} and 1 at {there}: {piles} piles')
+        # --- Anti-cheat, in empty air off the wall between the spawns. What a legit client does is accepted and never
+        # flagged; what only a cheat does is refused without a word (blocks) or reported to the staff online (B here).
+        a_key = a_uid.replace('-', '')
+        core.set_role(b_uid, 'moderator')
+        border = game_map['border']
+        cx, cz, half = border['x'], border['z'], border['size'] / 2
+        mains = {bed['owner']: bed for bed in game_map['beds'] if bed['type'] == 'main'}
+        mx, mz = (mains[0]['x'] + mains[1]['x']) / 2 + 0.5 - cx, (mains[0]['z'] + mains[1]['z']) / 2 + 0.5 - cz
+        length = math.hypot(mx, mz)
+
+        def walled(x, z):  # RushRules.betweenSpawns: no building on the wall between the two spawns.
+            vx, vz = x - cx, z - cz
+            return length >= 22 and (vx * mx + vz * mz) / length >= 22 and abs(vx * mz - vz * mx) / length <= 12
+
+        columns = {(x, z) for (x, y, z) in blocks if 55 <= y < 95}
+
+        def open_area(x0, z0):
+            return all(not walled(x, z) and abs(x - cx) < half - 4 and abs(z - cz) < half - 4 and (x, z) not in columns
+                       for x in range(x0 - 6, x0 + 11) for z in range(z0 - 6, z0 + 7))
+
+        spots = sorted(((x, z) for x in range(int(cx - half), int(cx + half), 3) for z in range(int(cz - half), int(cz + half), 3)),
+                       key=lambda p: math.hypot(p[0] - a_spawn[0], p[1] - a_spawn[2]))
+        px, pz = next(p for p in spots if open_area(*p))
+        build = game_map['build']
+        top = build['bridge_y'] + 9 if build.get('bridge_y') is not None else build['max_y']  # GameMap.BUILD_ABOVE_BRIDGE
+        py = min(top - 2, max(build['min_y'] + 2, 66))  # Blocks go on the platform (py + 1) and under it (py - 1).
+        hx, hy, hz = px + 0.5, py + 14.0, pz + 0.5  # Where the fights happen, high above the platform.
+        console(f'tp RushBotA {px + 0.5:.3f} {py + 1:.3f} {pz + 0.5:.3f}')
+        time.sleep(1.5)
+        assert 'filled' in console_says(f'fill {px - 3} {py} {pz - 3} {px + 7} {py} {pz + 3} minecraft:stone'), 'platform'
+        console('effect RushBotA minecraft:instant_health 1 10')
+        console('replaceitem entity RushBotA slot.hotbar.1 minecraft:sandstone 64')
+        time.sleep(1)
+        a.hold(1)
+        time.sleep(0.5)
+        seen = len(events())
+
+        def placed(x, y, z):
+            return next((e for e in events()[seen:] if e['event'] == 'block_place' and e['block'] == f'{x}:{y}:{z}'), None)
+
+        def refused_at(x, y, z):
+            return next((e for e in events()[seen:] if e['event'] == 'cheat_refused' and e['block'] == f'{x}:{y}:{z}'), None)
+
+        a.look_at(px + 2.5, py + 1, pz + 0.5)
+        time.sleep(0.3)
+        a.use_on_block(px + 2, py, pz)  # In sight, in reach, looked at: a legit block.
+        legit = wait_for(lambda: placed(px + 2, py + 1, pz), 5, 'legit placement')
+        assert legit['cancelled'] is False and not refused_at(px + 2, py, pz), legit
+        a.look(0, -90)  # Looking straight up, ten blocks placed without looking at them, as a scaffold cheat does.
+        time.sleep(0.3)
+        row = [(px - 2, pz + dz) for dz in (-2, -1, 0, 1, 2)] + [(px - 1, pz + dz) for dz in (-2, -1, 0, 1, 2)]
+        for x, z in row:
+            a.use_on_block(x, py, z)
+            time.sleep(0.25)
+        scaffold = wait_for(lambda: all(placed(x, py + 1, z) for x, z in row) and [placed(x, py + 1, z) for x, z in row], 5, 'scaffold placements')
+        assert all(e['cancelled'] is False for e in scaffold), scaffold
+        # A block at eye height 5.5 blocks away: out of the 5 allowed, and CraftBukkit still lets it through (it drops
+        # without a word a click whose block corner is more than 6 blocks from the eyes).
+        console(f'setblock {px + 6} {py + 2} {pz} minecraft:stone')
+        time.sleep(0.5)
+        a.look_at(px + 6.5, py + 3, pz + 0.5)
+        time.sleep(0.3)
+        a.use_on_block(px + 6, py + 2, pz)
+        far = wait_for(lambda: refused_at(px + 6, py + 2, pz), 5, 'placement out of reach refused')
+        a.use_on_block(px + 3, py, pz - 3, face=0)  # The face under the platform, from above it.
+        hidden = wait_for(lambda: refused_at(px + 3, py, pz - 3), 5, 'placement on a hidden face refused')
+        assert 'filled' in console_says(f'fill {px + 1} {py + 1} {pz - 3} {px + 1} {py + 3} {pz + 3} minecraft:stone'), 'wall'
+        time.sleep(0.5)
+        a.use_on_block(px + 3, py, pz)  # Behind the wall.
+        wall = wait_for(lambda: refused_at(px + 3, py, pz), 5, 'placement through a wall refused')
+        console(f'setblock {px + 3} {py + 1} {pz + 1} minecraft:tnt')
+        time.sleep(0.5)
+        a.dig(px + 3, py + 1, pz + 1, 0.2)  # A TNT breaks at once: behind the wall all the same.
+        dug = wait_for(lambda: refused_at(px + 3, py + 1, pz + 1), 5, 'digging through a wall refused')
+        reasons = [(e['action'], e['reason']) for e in (far, hidden, wall, dug)]
+        assert reasons == [('place', 'reach'), ('place', 'face'), ('place', 'wall'), ('break', 'wall')], reasons
+        assert all(placed(x, py + 1, z)['cancelled'] is False for x, z in [(px + 2, pz)] + row), 'an accepted block was undone'
+
+        def knock_round(attacker, victim, follow):
+            """The attacker hits the victim, both in the air; the victim moves every tick: with the push, as a legit client
+            in the air (air friction 0.91), or strafing as if it never came, as an anti-KB cheat."""
+            console(f'tp {attacker.name} {hx:.3f} {hy:.3f} {hz:.3f}')
+            console(f'tp {victim.name} {hx + 2.5:.3f} {hy:.3f} {hz:.3f}')
+            eid = wait_for(lambda: attacker.players.get(b_key if victim is b else a_key), 10, 'victim visible')
+            time.sleep(1.0)
+            x, y, z = victim.pos[:3]
+            known, vx, vz = len(victim.velocities), 0.0, 0.0
+            for tick in range(36):
+                if tick == 2:
+                    attacker.attack(eid)
+                if follow:
+                    if len(victim.velocities) > known:
+                        _, vx, _, vz = victim.velocities[-1]
+                        known = len(victim.velocities)
+                    x, z, vx, vz = x + vx, z + vz, vx * 0.91, vz * 0.91
+                else:
+                    z += 0.05  # Across the push, which goes east.
+                victim.move(x, y, z)
+                time.sleep(0.05)
+
+        def hit_from(gap, swing):
+            console(f'tp RushBotA {hx:.3f} {hy:.3f} {hz:.3f}')
+            console(f'tp RushBotB {hx + gap:.3f} {hy:.3f} {hz:.3f}')
+            eid = wait_for(lambda: a.players.get(b_key), 10, 'B visible')
+            time.sleep(1.2)
+            count = len([e for e in events() if e['event'] == 'pvp_hit'])
+            a.attack(eid, swing)
+            wait_for(lambda: len([e for e in events() if e['event'] == 'pvp_hit']) > count, 5, 'hit accepted')
+
+        mark = len(events())
+        console('effect RushBotB minecraft:instant_health 1 10')
+        for _ in range(6):
+            knock_round(a, b, True)
+        console('effect RushBotA minecraft:instant_health 1 10')
+        for _ in range(7):  # The alert needs 6 of them; one more in case a round goes unjudged.
+            knock_round(b, a, False)
+        judged = [e for e in events()[mark:] if e['event'] == 'knockback_judged']
+        follows = [e for e in judged if e['player'] == b_uid]
+        ignores = [e for e in judged if e['player'] == a_uid]
+        assert len(follows) >= 5 and all(e['air'] and e['share'] >= 0.9 for e in follows), ('legit knockback', follows)
+        assert len(ignores) >= 5 and all(e['air'] and e['share'] < 0.6 for e in ignores), ('ignored knockback', ignores)
+        console('effect RushBotB minecraft:instant_health 1 10')
+        for _ in range(3):
+            hit_from(4.5, True)  # Vanilla allows 6 blocks; a client reaches 3.
+        reaches = [e['reach'] for e in events()[mark:] if e['event'] == 'pvp_hit' and e['attacker'] == a_uid][-3:]
+        for _ in range(3):
+            hit_from(2.5, False)  # No swing with the hit.
+        a.look(0, -90)
+        time.sleep(0.3)
+        for _ in range(160):  # 50 clicks per second for about 3 s.
+            a.swing()
+            time.sleep(0.02)
+        console(f'tp RushBotA {hx:.3f} {hy:.3f} {hz:.3f}')
+        time.sleep(1.5)
+        x, y, z = a.pos[:3]
+        for _ in range(70):  # Hovering while moving, 3.5 s, nothing to explain it.
+            x += 0.1
+            a.move(x, y, z)
+            time.sleep(0.05)
+
+        def alerts(uid):
+            return {e['check'] for e in events() if e['event'] == 'cheat_alert' and e['player'] == uid}
+
+        expected = {'blocks', 'aim', 'knockback', 'reach', 'noswing', 'cps', 'fly'}
+        wait_for(lambda: expected <= alerts(a_uid), 10, f'anti-cheat alerts about A (got {alerts(a_uid)})')
+        assert not alerts(b_uid), ('B played legit', alerts(b_uid))
+        shown = wait_for(lambda: (lambda m: len(m) >= len(expected) and m)([m for m in b.chat if 'Anti-triche' in m]), 20, 'alerts shown to the staff (B)')
+        rows = core.db.execute("SELECT reason FROM reports WHERE reporter='Anti-triche' AND target=?", (a_uid,)).fetchall()
+        assert len(rows) >= len(expected), rows
+        console(f'tp RushBotA {a_spawn[0]:.3f} {a_spawn[1]:.3f} {a_spawn[2]:.3f}')
+        console(f'tp RushBotB {b_spawn[0]:.3f} {b_spawn[1]:.3f} {b_spawn[2]:.3f}')
+        time.sleep(1)
+        ok('anti-cheat: legit actions untouched, impossible ones refused, cheats reported to the staff',
+           f"area {(px, py, pz)}; legit block + 10 scaffold blocks accepted; refused {reasons}; knockback shares legit "
+           f"{[e['share'] for e in follows]} vs ignored {[e['share'] for e in ignores]}; reaches from 4.5 blocks {reaches}; "
+           f"alerts {sorted(alerts(a_uid))}; staff chat e.g. '{shown[0][:150]}'")
         # --- Respawn with the bed alive: auto-respawn, full health back.
         respawns, seen = a.respawns, len(events())
         console('kill RushBotA')
@@ -659,6 +834,19 @@ def main():
             assert time.monotonic() < deadline, ('item back to the spawn (bed, hotbar slot 4) after the last death', seen)
             time.sleep(0.1)
         ends = seen['hands']
+        # The anti-cheat's account of the game: the four refusals asked for and no other (the TNT lit at the bed, the
+        # blocks placed, every hit went through), each player's numbers, and what the checks cost the server.
+        refusals = sorted((e['player'] == a_uid, e['action'], e['reason']) for e in events() if e['event'] == 'cheat_refused')
+        assert refusals == sorted([(True, 'place', 'reach'), (True, 'place', 'face'), (True, 'place', 'wall'), (True, 'break', 'wall')]), refusals
+        cost = wait_for(lambda: last('anticheat_cost'), 15, 'anti-cheat account of the game')
+        summaries = {e['player']: e for e in events() if e['event'] == 'anticheat_summary'}
+        sa, sb = summaries.get(a_uid), summaries.get(b_uid)
+        assert sb and sb['refused'] == 0 and sb['knockback_air'] >= 5 and sb['knockback_air_low'] == 0 and sb['far_hits'] == 0, sb
+        assert sa and sa['knockback_air_low'] >= 5 and sa['aim_misses'] >= 10 and sa['flights'] >= 1 and sa['cps_max'] >= 30, sa
+        assert cost and cost['max_ms'] < 50, cost
+        keys = ('refused', 'hits', 'reach_max', 'far_hits', 'no_swing', 'knockback_air', 'knockback_air_low', 'aims', 'aim_misses', 'cps_max', 'flights', 'cells')
+        ok('anti-cheat: end-of-game account and cost', f"A {json.dumps({k: sa.get(k) for k in keys})}; B {json.dumps({k: sb.get(k) for k in keys})}; "
+           f"cost {json.dumps({k: v for k, v in cost.items() if k not in ('event', 'time', 'instance')})}")
         wait_for(lambda: core.db.execute('SELECT state FROM matches WHERE id=?', (mid,)).fetchone()[0] == 'finished', 30, 'result received')
         wait_for(lambda: all(abs(bot.pos[0] - 0.5) < 3 and abs(bot.pos[2] - 0.5) < 3 for bot in (a, b)), 60, 'back to the lobby')
         rows = core.db.execute("SELECT * FROM stats WHERE mode='global'").fetchall()
